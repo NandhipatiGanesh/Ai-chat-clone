@@ -1,15 +1,25 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  CHATS_STORAGE_KEY,
-  INITIAL_CHATS,
-  INITIAL_PROJECTS,
   type ChatConversation,
   type ChatMessageItem,
+  type ProjectTarget,
   type ProjectWorkspace,
 } from "@/data/chats";
 import { type SettingsTabId } from "@/data/settings";
+import {
+  api,
+  errorMessage,
+  toChat,
+  toMessage,
+  type ApiMessage,
+  type ApiModel,
+  type ApiProject,
+  type StreamEvent,
+} from "@/lib/api";
+
+const MODEL_STORAGE_KEY = "aichat_selected_model";
 import { ChatThread } from "@/components/chat/ChatThread";
 import { ChatWelcome } from "@/components/chat/ChatWelcome";
 import { ConfirmModal } from "@/components/modals/ConfirmModal";
@@ -19,53 +29,32 @@ import { SettingsModal } from "@/components/modals/SettingsModal";
 import { MobileHeader } from "@/components/sidebar/MobileHeader";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 
-const CHATS_EVENT = "aichat-chats-change";
-let cachedChatsRaw: string | null = null;
-let cachedChatsValue: ChatConversation[] = INITIAL_CHATS;
+export type ApiStatus = "loading" | "ready" | "error";
 
-function subscribeChats(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(CHATS_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(CHATS_EVENT, callback);
-  };
-}
-
-function getChatsSnapshot(): ChatConversation[] {
-  try {
-    const raw = window.localStorage.getItem(CHATS_STORAGE_KEY);
-    if (raw === cachedChatsRaw) {
-      return cachedChatsValue;
-    }
-    cachedChatsRaw = raw;
-    if (raw) {
-      const parsed = JSON.parse(raw) as ChatConversation[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        cachedChatsValue = parsed;
-        return cachedChatsValue;
-      }
-    }
-  } catch {
-    // Ignore invalid localStorage payloads
-  }
-  cachedChatsValue = INITIAL_CHATS;
-  return cachedChatsValue;
-}
-
-function getServerChatsSnapshot(): ChatConversation[] {
-  return INITIAL_CHATS;
+function sortByRecent(list: ChatConversation[]) {
+  return [...list].sort((a, b) =>
+    (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
+  );
 }
 
 export function AiChatApp() {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-  const chats = useSyncExternalStore(
-    subscribeChats,
-    getChatsSnapshot,
-    getServerChatsSnapshot
-  );
+  const [chats, setChatsRaw] = useState<ChatConversation[]>([]);
+  const [apiProjects, setApiProjects] = useState<ApiProject[]>([]);
+  const [apiStatus, setApiStatus] = useState<ApiStatus>("loading");
+  const [models, setModels] = useState<ApiModel[]>([]);
+  const [selectedModel, setSelectedModelRaw] = useState("");
+
+  const setSelectedModel = useCallback((model: string) => {
+    setSelectedModelRaw(model);
+    try {
+      window.localStorage.setItem(MODEL_STORAGE_KEY, model);
+    } catch {
+      // storage unavailable
+    }
+  }, []);
 
   const setChats = useCallback(
     (
@@ -73,27 +62,17 @@ export function AiChatApp() {
         | ChatConversation[]
         | ((prev: ChatConversation[]) => ChatConversation[])
     ) => {
-      const prev = getChatsSnapshot();
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      try {
-        const serialized = JSON.stringify(next);
-        cachedChatsRaw = serialized;
-        cachedChatsValue = next;
-        window.localStorage.setItem(CHATS_STORAGE_KEY, serialized);
-        window.dispatchEvent(new Event(CHATS_EVENT));
-      } catch {
-        // Ignore storage quota errors
-      }
+      setChatsRaw((prev) =>
+        sortByRecent(typeof updater === "function" ? updater(prev) : updater)
+      );
     },
     []
   );
 
-  const [projects, setProjects] =
-    useState<ProjectWorkspace[]>(INITIAL_PROJECTS);
-
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [isThinking, setIsThinking] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -102,6 +81,7 @@ export function AiChatApp() {
     title: string;
   } | null>(null);
   const [renameProjectTarget, setRenameProjectTarget] = useState<{
+    id: string;
     name: string;
   } | null>(null);
   const [deleteChatTarget, setDeleteChatTarget] = useState<{
@@ -109,12 +89,56 @@ export function AiChatApp() {
     title: string;
   } | null>(null);
   const [deleteProjectTarget, setDeleteProjectTarget] = useState<{
+    id: string;
     name: string;
   } | null>(null);
   const [deleteMessageId, setDeleteMessageId] = useState<number | null>(null);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("account");
+
+  const notifyError = useCallback(
+    (err: unknown) => setToastMessage(errorMessage(err)),
+    []
+  );
+
+  // ---- load everything from the API --------------------------------------
+
+  const loadAll = useCallback(async () => {
+    setApiStatus("loading");
+    try {
+      const [projectList, chatList] = await Promise.all([
+        api.listProjects(),
+        api.listChats(),
+      ]);
+      setApiProjects(projectList.map((p) => ({ id: String(p.id), name: p.name })));
+      setChats(chatList.map(toChat));
+      setApiStatus("ready");
+    } catch {
+      setApiStatus("error");
+      return;
+    }
+    // Models come from Ollama via the API; a failure here shouldn't hide chats.
+    try {
+      const modelList = await api.listModels();
+      setModels(modelList);
+      const saved = window.localStorage.getItem(MODEL_STORAGE_KEY);
+      setSelectedModelRaw((current) => {
+        const wanted = current || saved || "";
+        return modelList.some((m) => m.id === wanted)
+          ? wanted
+          : (modelList[0]?.id ?? "");
+      });
+    } catch (err) {
+      setToastMessage(errorMessage(err));
+    }
+  }, [setChats]);
+
+  useEffect(() => {
+    // Initial fetch; loadAll only sets state after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -132,130 +156,255 @@ export function AiChatApp() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const activeChat: ChatConversation | null =
-    chats.find((c) => c.id === activeChatId) ||
-    (activeChatId
-      ? {
-          id: activeChatId,
-          title: "Project Conversation",
-          messages: [
-            {
-              id: 1,
-              type: "ai",
-              content:
-                "This workspace conversation is ready. How can I help you today?",
-              actions: [],
-            },
-          ],
-        }
-      : null);
+  // ---- derived data -------------------------------------------------------
 
-  const handleSend = (overrideText?: string) => {
+  const projectTargets: ProjectTarget[] = apiProjects;
+
+  const projects: ProjectWorkspace[] = useMemo(
+    () =>
+      apiProjects.map((p) => {
+        const items = chats.filter((c) => c.projectId === p.id);
+        return {
+          id: p.id,
+          name: p.name,
+          count: String(items.length).padStart(2, "0"),
+          hasSubmenu: true,
+          submenuItems: items.map((c) => ({ id: c.id, title: c.title })),
+        };
+      }),
+    [apiProjects, chats]
+  );
+
+  // Chats that are not inside a project appear in the history list.
+  const historyChats = useMemo(
+    () => chats.filter((c) => !c.projectId),
+    [chats]
+  );
+
+  const activeChat: ChatConversation | null =
+    chats.find((c) => c.id === activeChatId) ?? null;
+
+  const updateChat = (id: string, fn: (c: ChatConversation) => ChatConversation) =>
+    setChats((prev) => prev.map((c) => (c.id === id ? fn(c) : c)));
+
+  const touch = (c: ChatConversation): ChatConversation => ({
+    ...c,
+    updatedAt: new Date().toISOString(),
+  });
+
+  // ---- chat actions -------------------------------------------------------
+
+  /**
+   * Run a streaming request and show the reply as it arrives. The loader
+   * (isThinking) stays until the first piece of text comes in; then the
+   * message appears and grows. Throws if the request fails, after removing
+   * any half-written reply.
+   */
+  const streamReply = async (
+    chatId: string,
+    run: (onEvent: (event: StreamEvent) => void) => Promise<ApiMessage>,
+    onStart?: (event: Extract<StreamEvent, { type: "start" }>) => void
+  ) => {
+    let replyId: number | null = null;
+    let model: string | undefined;
+
+    const upsertReply = (
+      fn: (existing: ChatMessageItem | undefined) => ChatMessageItem
+    ) =>
+      updateChat(chatId, (c) => {
+        const idx = c.messages.findIndex((m) => m.id === replyId);
+        if (idx === -1) return { ...c, messages: [...c.messages, fn(undefined)] };
+        const messages = [...c.messages];
+        messages[idx] = fn(messages[idx]);
+        return { ...c, messages };
+      });
+
+    try {
+      await run((event) => {
+        if (event.type === "start") {
+          replyId = event.reply_id;
+          model = event.model;
+          onStart?.(event);
+        } else if (event.type === "delta" && replyId !== null) {
+          setIsThinking(false);
+          const id = replyId;
+          upsertReply((m) =>
+            m
+              ? { ...m, content: m.content + event.content }
+              : {
+                  ...toMessage({ id, role: "assistant", content: event.content, model }),
+                  streaming: true,
+                  animate: true,
+                }
+          );
+        } else if (event.type === "done") {
+          upsertReply(() => ({
+            ...toMessage(event.reply),
+            streaming: false,
+            animate: true,
+          }));
+        }
+      });
+    } catch (err) {
+      if (replyId !== null) {
+        const id = replyId;
+        updateChat(chatId, (c) => ({
+          ...c,
+          messages: c.messages.filter((m) => m.id !== id),
+        }));
+      }
+      throw err;
+    }
+  };
+
+  const handleSend = async (overrideText?: string) => {
     const text =
       typeof overrideText === "string" ? overrideText : inputValue;
     if (!text.trim()) {
       setToastMessage("Please enter a meaningful message.");
       return;
     }
+    if (isGenerating) return;
 
-    let targetChatId = activeChatId;
-    if (!targetChatId) {
-      const newChat: ChatConversation = {
-        id: Date.now().toString(),
-        title: text.slice(0, 40) + (text.length > 40 ? "..." : ""),
-        messages: [],
-      };
-      setChats((prev) => [newChat, ...prev]);
-      targetChatId = newChat.id;
-      setActiveChatId(newChat.id);
-    }
-
-    const userMessage: ChatMessageItem = {
-      id: Date.now(),
-      type: "user",
-      content: text,
-      actions: ["copy", "edit"],
-    };
-
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === targetChatId
-          ? { ...chat, messages: [...chat.messages, userMessage] }
-          : chat
-      )
-    );
     setInputValue("");
+    setIsGenerating(true);
     setIsThinking(true);
 
-    setTimeout(() => {
-      const aiReply: ChatMessageItem = {
-        id: Date.now() + 1,
-        type: "ai",
-        content: `You asked for help with "${text}". This is a simulated AI response. Lorem ipsum dolor sit amet, consectetur adipiscing elit.`,
-        actions: ["copy", "regenerate", "thumbs_up", "thumbs_down", "more"],
+    let chatId: string | null = null;
+    const tempId = -Date.now();
+    try {
+      chatId = activeChatId;
+      if (!chatId) {
+        const title = text.slice(0, 40) + (text.length > 40 ? "..." : "");
+        const created = toChat(await api.createChat(title));
+        created.messagesLoaded = true;
+        setChats((prev) => [created, ...prev]);
+        chatId = created.id;
+        setActiveChatId(created.id);
+      }
+      const id = chatId;
+
+      const pending: ChatMessageItem = {
+        id: tempId,
+        type: "user",
+        content: text,
+        actions: ["copy", "edit"],
       };
-      setChats((prev) =>
-        prev.map((chat) =>
-          chat.id === targetChatId
-            ? { ...chat, messages: [...chat.messages, aiReply] }
-            : chat
-        )
-      );
-      setIsThinking(false);
-    }, 2000);
-  };
+      updateChat(id, (c) => touch({ ...c, messages: [...c.messages, pending] }));
 
-  const handleRegenerate = () => {
-    if (!activeChatId) return;
-    setIsThinking(true);
-    setTimeout(() => {
-      setChats((prev) =>
-        prev.map((chat) => {
-          if (chat.id !== activeChatId) return chat;
-          const updated = [...chat.messages];
-          const lastAiIdx = updated.findLastIndex((m) => m.type === "ai");
-          if (lastAiIdx !== -1) {
-            updated[lastAiIdx] = {
-              ...updated[lastAiIdx],
-              content:
-                "Here is a regenerated response with refreshed clarity and additional context tailored to your request.",
-            };
+      await streamReply(
+        id,
+        (onEvent) => api.sendMessage(id, text, selectedModel || undefined, onEvent),
+        (start) => {
+          const saved = start.user_message;
+          if (saved) {
+            updateChat(id, (c) => ({
+              ...c,
+              messages: c.messages.map((m) => (m.id === tempId ? toMessage(saved) : m)),
+            }));
           }
-          return { ...chat, messages: updated };
-        })
+        }
       );
+    } catch (err) {
+      if (chatId) {
+        const id = chatId;
+        updateChat(id, (c) => ({
+          ...c,
+          messages: c.messages.filter((m) => m.id !== tempId),
+        }));
+      }
+      setInputValue(text);
+      notifyError(err);
+    } finally {
       setIsThinking(false);
-    }, 1200);
-  };
-
-  const handleDeleteChat = (id: string) => {
-    setChats((prev) => prev.filter((c) => c.id !== id));
-    if (activeChatId === id) {
-      setActiveChatId(null);
+      setIsGenerating(false);
     }
   };
 
-  const handleCreateProject = (name: string) => {
-    setProjects((prev) => [
-      ...prev,
-      {
-        name,
-        count: "00",
-        hasSubmenu: true,
-        submenuItems: [],
-      },
-    ]);
-    setToastMessage(`Project "${name}" created.`);
+  const handleRegenerate = async () => {
+    if (!activeChatId || isGenerating) return;
+    const chatId = activeChatId;
+    const chat = chats.find((c) => c.id === chatId);
+    const lastAiIdx = chat?.messages.findLastIndex((m) => m.type === "ai") ?? -1;
+    const oldReply = lastAiIdx === -1 ? undefined : chat?.messages[lastAiIdx];
+
+    // Hide the old reply and show the loader in its place.
+    if (oldReply) {
+      updateChat(chatId, (c) => ({
+        ...c,
+        messages: c.messages.filter((m) => m.id !== oldReply.id),
+      }));
+    }
+    setIsGenerating(true);
+    setIsThinking(true);
+    try {
+      await streamReply(chatId, (onEvent) =>
+        api.regenerate(chatId, selectedModel || undefined, onEvent)
+      );
+    } catch (err) {
+      // Put the old reply back where it was.
+      if (oldReply) {
+        updateChat(chatId, (c) => {
+          const messages = [...c.messages];
+          messages.splice(lastAiIdx, 0, oldReply);
+          return { ...c, messages };
+        });
+      }
+      notifyError(err);
+    } finally {
+      setIsThinking(false);
+      setIsGenerating(false);
+    }
   };
 
-  const handleRenameProject = (oldName: string, nextName: string) => {
-    setProjects((prev) =>
-      prev.map((p) => (p.name === oldName ? { ...p, name: nextName } : p))
-    );
+  const handleDeleteChat = async (id: string) => {
+    try {
+      await api.deleteChat(id);
+      setChats((prev) => prev.filter((c) => c.id !== id));
+      if (activeChatId === id) setActiveChatId(null);
+    } catch (err) {
+      notifyError(err);
+    }
   };
 
-  const handleDeleteProject = (name: string) => {
-    setProjects((prev) => prev.filter((p) => p.name !== name));
+  const handleRenameChat = async (chatId: string, nextTitle: string) => {
+    try {
+      const saved = await api.updateChat(chatId, { title: nextTitle });
+      updateChat(chatId, (c) => ({ ...c, title: saved?.title ?? nextTitle }));
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleMoveChat = async (chatId: string, projectId: string) => {
+    try {
+      await api.updateChat(chatId, { project_id: projectId });
+      updateChat(chatId, (c) => ({ ...c, projectId }));
+      const name = apiProjects.find((p) => p.id === projectId)?.name ?? "project";
+      setToastMessage(`Moved to ${name}.`);
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleSelectChat = async (id: string) => {
+    setActiveChatId(id);
+    if (window.innerWidth < 1024) {
+      setIsMobileOpen(false);
+    }
+    const chat = chats.find((c) => c.id === id);
+    if (chat && !chat.messagesLoaded) {
+      try {
+        const full = toChat(await api.getChat(id));
+        updateChat(id, (c) => ({
+          ...c,
+          messages: full.messages,
+          messagesLoaded: true,
+        }));
+      } catch (err) {
+        notifyError(err);
+      }
+    }
   };
 
   const handleNewChat = () => {
@@ -263,48 +412,72 @@ export function AiChatApp() {
     setInputValue("");
   };
 
-  const handleDeleteMessage = (messageId: number) => {
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === activeChatId
-          ? {
-              ...chat,
-              messages: chat.messages.filter((m) => m.id !== messageId),
-            }
-          : chat
-      )
-    );
-  };
-
-  const handleRenameChat = (chatId: string, nextTitle: string) => {
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === chatId ? { ...chat, title: nextTitle } : chat
-      )
-    );
-  };
-
-  const handleEditMessage = (messageId: number, nextContent: string) => {
-    setChats((prev) =>
-      prev.map((chat) =>
-        chat.id === activeChatId
-          ? {
-              ...chat,
-              messages: chat.messages.map((m) =>
-                m.id === messageId ? { ...m, content: nextContent } : m
-              ),
-            }
-          : chat
-      )
-    );
-  };
-
-  const handleSelectChat = (id: string) => {
-    setActiveChatId(id);
-    if (window.innerWidth < 1024) {
-      setIsMobileOpen(false);
+  const handleDeleteMessage = async (messageId: number) => {
+    if (!activeChatId) return;
+    const chatId = activeChatId;
+    try {
+      await api.deleteMessage(chatId, messageId);
+      updateChat(chatId, (c) => ({
+        ...c,
+        messages: c.messages.filter((m) => m.id !== messageId),
+      }));
+    } catch (err) {
+      notifyError(err);
     }
   };
+
+  const handleEditMessage = async (messageId: number, nextContent: string) => {
+    if (!activeChatId) return;
+    const chatId = activeChatId;
+    try {
+      await api.editMessage(chatId, messageId, nextContent);
+      updateChat(chatId, (c) => ({
+        ...c,
+        messages: c.messages.map((m) =>
+          m.id === messageId ? { ...m, content: nextContent } : m
+        ),
+      }));
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  // ---- project actions ----------------------------------------------------
+
+  const handleCreateProject = async (name: string) => {
+    try {
+      const p = await api.createProject(name);
+      setApiProjects((prev) => [...prev, { id: String(p.id), name: p.name }]);
+      setToastMessage(`Project "${p.name}" created.`);
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleRenameProject = async (id: string, nextName: string) => {
+    try {
+      const p = await api.renameProject(id, nextName);
+      setApiProjects((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, name: p?.name ?? nextName } : x))
+      );
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    try {
+      await api.deleteProject(id);
+      setApiProjects((prev) => prev.filter((p) => p.id !== id));
+      // The backend deletes the project's chats too; mirror that here.
+      if (activeChat?.projectId === id) setActiveChatId(null);
+      setChats((prev) => prev.filter((c) => c.projectId !== id));
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+
+  const findProject = (id: string) => apiProjects.find((p) => p.id === id);
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -314,16 +487,26 @@ export function AiChatApp() {
         isMobileOpen={isMobileOpen}
         setIsMobileOpen={setIsMobileOpen}
         projects={projects}
-        chats={chats}
+        projectTargets={projectTargets}
+        chats={historyChats}
+        apiStatus={apiStatus}
+        onRetry={loadAll}
+        onMoveChat={handleMoveChat}
         activeChatId={activeChatId}
         onSelectChat={handleSelectChat}
         onNewChat={handleNewChat}
         onOpenSearch={() => setIsSearchOpen(true)}
         onCreateProject={handleCreateProject}
         onRenameChat={(id, title) => setRenameChatTarget({ id, title })}
-        onRenameProject={(name) => setRenameProjectTarget({ name })}
+        onRenameProject={(id) => {
+          const p = findProject(id);
+          if (p) setRenameProjectTarget(p);
+        }}
         onConfirmDeleteChat={(id, title) => setDeleteChatTarget({ id, title })}
-        onConfirmDeleteProject={(name) => setDeleteProjectTarget({ name })}
+        onConfirmDeleteProject={(id) => {
+          const p = findProject(id);
+          if (p) setDeleteProjectTarget(p);
+        }}
         onLogout={() => setIsLogoutOpen(true)}
         onOpenSettings={(tab) => {
           setSettingsTab(tab || "account");
@@ -340,9 +523,19 @@ export function AiChatApp() {
             <ChatThread
               key={activeChatId}
               messages={activeChat.messages}
+              isLoading={!activeChat.messagesLoaded}
+              projectTargets={projectTargets.filter(
+                (p) => p.id !== activeChat.projectId
+              )}
+              onMoveChat={(projectId) =>
+                handleMoveChat(activeChat.id, projectId)
+              }
               inputValue={inputValue}
               setInputValue={setInputValue}
               onSend={handleSend}
+              models={models}
+              selectedModel={selectedModel}
+              onSelectModel={setSelectedModel}
               isThinking={isThinking}
               onDeleteChat={() =>
                 setDeleteChatTarget({
@@ -367,6 +560,9 @@ export function AiChatApp() {
               inputValue={inputValue}
               setInputValue={setInputValue}
               onSend={handleSend}
+              models={models}
+              selectedModel={selectedModel}
+              onSelectModel={setSelectedModel}
             />
           )}
 
@@ -406,7 +602,7 @@ export function AiChatApp() {
         currentValue={renameProjectTarget?.name || ""}
         onRename={(nextName) => {
           if (renameProjectTarget) {
-            handleRenameProject(renameProjectTarget.name, nextName);
+            handleRenameProject(renameProjectTarget.id, nextName);
           }
         }}
       />
@@ -438,7 +634,7 @@ export function AiChatApp() {
         tone="danger"
         onConfirm={() => {
           if (deleteProjectTarget) {
-            handleDeleteProject(deleteProjectTarget.name);
+            handleDeleteProject(deleteProjectTarget.id);
           }
         }}
       />

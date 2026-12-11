@@ -3,8 +3,29 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: "GT Walsheim";
+  src: url("/fonts/GT-Walsheim-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Use GT Walsheim on every element */
+html,
+body,
+*,
+*::before,
+*::after,
+input,
+textarea,
+button,
+select {
+  font-family: "GT Walsheim", ui-sans-serif, system-ui, sans-serif !important;
+}
+
 @theme {
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "GT Walsheim", ui-sans-serif, system-ui, sans-serif;
 
   --color-primary-50: #eff3ff;
   --color-primary-100: #dae2ff;
@@ -241,4 +262,258 @@ html {
 }
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
   background-color: var(--color-background-soft-400);
+}
+
+/* ---- Fallen: thinking loader and typing caret ---- */
+@keyframes fallen-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes fallen-orb {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.15);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes fallen-caret {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+/* Sparkle icon slowly spins and breathes while Fallen is working. */
+.fallen-orb {
+  animation: fallen-orb 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-primary-500) 45%, transparent));
+}
+
+/* "Thinking…" text with a light sweeping across it. */
+.fallen-shimmer-text {
+  display: inline-block;
+  background: linear-gradient(
+    90deg,
+    var(--color-primary-300) 0%,
+    var(--color-primary-600) 40%,
+    var(--color-primary-300) 80%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fallen-shimmer 2s linear infinite;
+}
+
+/* Placeholder lines that shimmer like text about to appear. */
+.fallen-skeleton {
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-primary-400) 10%, transparent) 0%,
+    color-mix(in srgb, var(--color-primary-400) 32%, transparent) 50%,
+    color-mix(in srgb, var(--color-primary-400) 10%, transparent) 100%
+  );
+  background-size: 200% 100%;
+  animation: fallen-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fallen-orb,
+  .fallen-shimmer-text,
+  .fallen-skeleton,
+  .fallen-md.is-typing *::after {
+    animation: none;
+  }
+}
+
+/* ---- Fallen: formatted replies (Markdown) ---- */
+.fallen-md {
+  color: var(--color-title-50);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.fallen-md > :first-child {
+  margin-top: 0;
+}
+.fallen-md > :last-child {
+  margin-bottom: 0;
+}
+.fallen-md p {
+  margin: 0 0 0.85em;
+}
+.fallen-md h1,
+.fallen-md h2,
+.fallen-md h3,
+.fallen-md h4 {
+  margin: 1.3em 0 0.5em;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--color-title-50);
+}
+.fallen-md h1 {
+  font-size: 1.45em;
+}
+.fallen-md h2 {
+  font-size: 1.25em;
+}
+.fallen-md h3 {
+  font-size: 1.1em;
+}
+.fallen-md h4 {
+  font-size: 1em;
+}
+.fallen-md strong {
+  font-weight: 600;
+  color: var(--color-title-50);
+}
+.fallen-md ul,
+.fallen-md ol {
+  margin: 0 0 0.9em;
+  padding-left: 1.5em;
+}
+.fallen-md ul {
+  list-style: disc;
+}
+.fallen-md ol {
+  list-style: decimal;
+}
+.fallen-md li {
+  margin: 0.35em 0;
+  padding-left: 0.25em;
+}
+.fallen-md li::marker {
+  color: var(--color-primary-500);
+  font-weight: 600;
+}
+.fallen-md li > p {
+  margin: 0 0 0.4em;
+}
+.fallen-md li > ul,
+.fallen-md li > ol {
+  margin: 0.3em 0 0.3em;
+}
+.fallen-md a {
+  color: var(--color-primary-500);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fallen-md blockquote {
+  margin: 0 0 0.9em;
+  padding: 0.25em 0 0.25em 1em;
+  border-left: 3px solid var(--color-primary-300);
+  color: var(--color-text-200);
+}
+.fallen-md hr {
+  margin: 1.4em 0;
+  border: 0;
+  border-top: 1px solid var(--border-color-base-200);
+}
+
+/* Inline `code` */
+.fallen-md :not(pre) > code {
+  padding: 0.15em 0.4em;
+  border-radius: 6px;
+  font-size: 0.88em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  background: var(--color-background-soft-100);
+  border: 1px solid var(--border-color-base-100);
+}
+
+/* Code blocks */
+.fallen-code {
+  margin: 0 0 1em;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111827;
+  border: 1px solid #1f2937;
+}
+.fallen-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45em 0.9em;
+  font-size: 0.78em;
+  color: #9ca3af;
+  background: #1f2937;
+}
+.fallen-code-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  cursor: pointer;
+  color: #d1d5db;
+  border-radius: 6px;
+  padding: 0.15em 0.45em;
+}
+.fallen-code-header button:hover {
+  background: #374151;
+}
+.fallen-code pre {
+  margin: 0;
+  padding: 1em;
+  overflow-x: auto;
+  font-size: 0.86em;
+  line-height: 1.6;
+  color: #e5e7eb;
+}
+.fallen-code pre,
+.fallen-code code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+}
+
+/* Tables */
+.fallen-table-wrap {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  border: 1px solid var(--border-color-base-100);
+  border-radius: 10px;
+}
+.fallen-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.fallen-md th,
+.fallen-md td {
+  padding: 0.55em 0.85em;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color-base-100);
+}
+.fallen-md th {
+  font-weight: 600;
+  background: var(--color-background-soft-50);
+}
+.fallen-md tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Typing dot after the last bit of text while a reply is being written. */
+.fallen-md.is-typing > :is(p, h1, h2, h3, h4, blockquote):last-child::after,
+.fallen-md.is-typing > :is(ul, ol):last-child > li:last-child:not(:has(> p))::after,
+.fallen-md.is-typing > :is(ul, ol):last-child > li:last-child > p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.3em;
+  border-radius: 9999px;
+  vertical-align: middle;
+  background: var(--color-primary-500);
+  animation: fallen-caret 1s ease-in-out infinite;
 }

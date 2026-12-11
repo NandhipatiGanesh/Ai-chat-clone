@@ -1,11 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  type ChatConversation,
-  SEARCH_FALLBACK_TODAY,
-  SEARCH_FALLBACK_YESTERDAY,
-} from "@/data/chats";
+import { type ChatConversation } from "@/data/chats";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons/Icons";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -40,21 +36,9 @@ function SearchModalBody({
       )
     : null;
 
-  const todayItems =
-    chats.length > 0
-      ? chats.slice(0, 3).map((c) => ({ id: c.id, title: c.title }))
-      : SEARCH_FALLBACK_TODAY.map((title, idx) => ({
-          id: `today-${idx}`,
-          title,
-        }));
-
-  const yesterdayItems =
-    chats.length > 3
-      ? chats.slice(3, 6).map((c) => ({ id: c.id, title: c.title }))
-      : SEARCH_FALLBACK_YESTERDAY.map((title, idx) => ({
-          id: `yesterday-${idx}`,
-          title,
-        }));
+  const recentItems = chats
+    .slice(0, 8)
+    .map((c) => ({ id: c.id, title: c.title }));
 
   const handlePick = (id: string) => {
     if (chats.some((c) => c.id === id)) {
@@ -116,14 +100,14 @@ function SearchModalBody({
             )}
           </div>
         ) : (
-          <div className="space-y-8">
-            <div>
-              <h3 className="text-text-200 mb-4 flex items-center gap-2.5 px-3 text-sm font-normal">
-                <ClockIcon className="size-4.5" />
-                <span>Todays</span>
-              </h3>
+          <div>
+            <h3 className="text-text-200 mb-4 flex items-center gap-2.5 px-3 text-sm font-normal">
+              <ClockIcon className="size-4.5" />
+              <span>Recent</span>
+            </h3>
+            {recentItems.length > 0 ? (
               <ul className="space-y-1 pl-3">
-                {todayItems.map((item) => (
+                {recentItems.map((item) => (
                   <li key={item.id}>
                     <button
                       type="button"
@@ -135,27 +119,11 @@ function SearchModalBody({
                   </li>
                 ))}
               </ul>
-            </div>
-
-            <div>
-              <h3 className="text-text-200 mb-4 flex items-center gap-2.5 px-3 text-sm font-normal">
-                <ClockIcon className="size-4.5" />
-                <span>Yesterday</span>
-              </h3>
-              <ul className="space-y-1 pl-3">
-                {yesterdayItems.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => handlePick(item.id)}
-                      className="hover:bg-background-soft-100 text-title-50 cursor-pointer rounded-xl bg-transparent px-4 py-3 text-sm font-medium transition-all w-full text-left"
-                    >
-                      {item.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            ) : (
+              <p className="text-center text-sm text-text-100 py-8">
+                No conversations yet.
+              </p>
+            )}
           </div>
         )}
       </ModalBody>

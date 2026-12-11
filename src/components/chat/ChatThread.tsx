@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { MOVE_TARGET_PROJECTS, type ChatMessageItem } from "@/data/chats";
+import React, { useEffect, useRef } from "react";
+import { type ChatMessageItem, type ProjectTarget } from "@/data/chats";
 import {
   ChevronRightIcon,
   EditPencilIcon,
@@ -22,9 +22,13 @@ import {
 import { cn } from "@/lib/utils";
 import { ChatInputBox } from "./ChatInputBox";
 import { ChatMessage } from "./ChatMessage";
+import type { ApiModel } from "@/lib/api";
 
 interface ChatThreadProps {
   messages: ChatMessageItem[];
+  isLoading?: boolean;
+  projectTargets: ProjectTarget[];
+  onMoveChat: (projectId: string) => void;
   inputValue: string;
   setInputValue: (value: string) => void;
   onSend: (overrideText?: string) => void;
@@ -35,10 +39,16 @@ interface ChatThreadProps {
   onDeleteMessage: (id: number) => void;
   onRegenerate?: () => void;
   onNotify?: (message: string) => void;
+  models: ApiModel[];
+  selectedModel: string;
+  onSelectModel: (model: string) => void;
 }
 
 export function ChatThread({
   messages,
+  isLoading = false,
+  projectTargets,
+  onMoveChat,
   inputValue,
   setInputValue,
   onSend,
@@ -49,7 +59,36 @@ export function ChatThread({
   onDeleteMessage,
   onRegenerate,
   onNotify,
+  models,
+  selectedModel,
+  onSelectModel,
 }: ChatThreadProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Follow new text as it types, unless the user scrolled up to read.
+  const stickToBottom = useRef(true);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const content = contentRef.current;
+    if (!scroller || !content) return;
+    scroller.scrollTop = scroller.scrollHeight;
+
+    const onScroll = () => {
+      const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      stickToBottom.current = gap < 120;
+    };
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) scroller.scrollTop = scroller.scrollHeight;
+    });
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    observer.observe(content);
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
+  }, []);
+
   return (
     <div className="bg-background-50 flex h-[calc(100%-1.5rem)] flex-col relative m-3 rounded-xl overflow-hidden text-title-50">
       <div className="justify-end py-4 pb-6 px-6 z-10 flex items-center gap-2">
@@ -82,6 +121,7 @@ export function ChatThread({
                 <EditPencilIcon className="size-4.5" />
                 <span>Rename</span>
               </DropdownItem>
+              {projectTargets.length > 0 && (
               <DropdownSubmenu>
                 <DropdownItem className={dropdownStyles.dropdownItem}>
                   <FolderIcon className="size-4.5" />
@@ -92,20 +132,19 @@ export function ChatThread({
                   placement="right top"
                   className={cn(dropdownStyles.dropdown, "w-45 shadow-md")}
                 >
-                  {MOVE_TARGET_PROJECTS.map((projectName) => (
+                  {projectTargets.map((target) => (
                     <DropdownItem
-                      key={projectName}
-                      onAction={() =>
-                        onNotify?.(`Moved to ${projectName}.`)
-                      }
+                      key={target.id}
+                      onAction={() => onMoveChat(target.id)}
                       className={dropdownStyles.dropdownItem}
                     >
                       <FolderIcon className="size-4.5" />
-                      <span>{projectName}</span>
+                      <span>{target.name}</span>
                     </DropdownItem>
                   ))}
                 </DropdownContent>
               </DropdownSubmenu>
+              )}
               <DropdownItem
                 onAction={onDeleteChat}
                 className={dropdownStyles.dropdownItem}
@@ -127,8 +166,16 @@ export function ChatThread({
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-207.5 flex-1 overflow-y-auto custom-scrollbar pb-16 sm:pb-20">
-        <div className="space-y-6 p-4 pb-48">
+      <div
+        ref={scrollRef}
+        className="mx-auto w-full max-w-207.5 flex-1 overflow-y-auto custom-scrollbar pb-16 sm:pb-20"
+      >
+        <div ref={contentRef} className="space-y-6 p-4 pb-48">
+          {isLoading && messages.length === 0 && (
+            <p className="text-text-200 py-8 text-center text-sm">
+              Loading messages…
+            </p>
+          )}
           {messages.map((message) => (
             <ChatMessage
               key={message.id}
@@ -145,6 +192,7 @@ export function ChatThread({
                 type: "thinking",
                 content: "",
                 actions: [],
+                model: selectedModel,
               }}
             />
           )}
@@ -157,6 +205,9 @@ export function ChatThread({
           inputValue={inputValue}
           setInputValue={setInputValue}
           onSend={onSend}
+          models={models}
+          selectedModel={selectedModel}
+          onSelectModel={onSelectModel}
         />
       </div>
     </div>

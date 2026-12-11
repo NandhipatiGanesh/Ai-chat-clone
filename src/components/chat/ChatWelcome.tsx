@@ -2,17 +2,24 @@
 
 import React from "react";
 import { ChatInputBox } from "./ChatInputBox";
+import type { ApiModel } from "@/lib/api";
 
 interface ChatWelcomeProps {
   inputValue: string;
   setInputValue: (value: string) => void;
   onSend: (overrideText?: string) => void;
+  models: ApiModel[];
+  selectedModel: string;
+  onSelectModel: (model: string) => void;
 }
 
 export function ChatWelcome({
   inputValue,
   setInputValue,
   onSend,
+  models,
+  selectedModel,
+  onSelectModel,
 }: ChatWelcomeProps) {
   return (
     <div className="bg-background-50 flex h-[calc(100%-1.5rem)] items-center justify-center p-4 lg:p-10 m-3 rounded-xl">
@@ -32,6 +39,9 @@ export function ChatWelcome({
           inputValue={inputValue}
           setInputValue={setInputValue}
           onSend={onSend}
+          models={models}
+          selectedModel={selectedModel}
+          onSelectModel={onSelectModel}
         />
       </div>
     </div>

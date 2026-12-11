@@ -23,6 +23,62 @@ import {
 } from "@/components/ui/Dropdown";
 import { TooltipButton } from "@/components/ui/TooltipButton";
 import { cn } from "@/lib/utils";
+import { MarkdownMessage } from "./MarkdownMessage";
+import { useSmoothReveal } from "./useSmoothReveal";
+
+/** The assistant's display name. */
+export const AI_NAME = "Fallen";
+
+function AiLabel({ model, active }: { model?: string; active?: boolean }) {
+  return (
+    <div className="flex items-center gap-2" title={model ? `Model: ${model}` : undefined}>
+      <span className={cn("inline-flex", active && "fallen-orb")}>
+        <AiSparkleIcon />
+      </span>
+      <span className="text-title-50 text-sm font-medium">{AI_NAME}</span>
+    </div>
+  );
+}
+
+/** Shown while Fallen is waiting for the first words of a reply. */
+function ThinkingIndicator({ model }: { model?: string }) {
+  return (
+    <div className="flex flex-col space-y-4" role="status" aria-live="polite">
+      <AiLabel model={model} active />
+      <div className="max-w-xl space-y-2.5">
+        <span className="fallen-shimmer-text text-sm">Thinking…</span>
+        <div className="fallen-skeleton h-3 w-full" />
+        <div className="fallen-skeleton h-3 w-11/12 [animation-delay:150ms]" />
+        <div className="fallen-skeleton h-3 w-3/5 [animation-delay:300ms]" />
+      </div>
+    </div>
+  );
+}
+
+/** AI reply text; new replies type themselves out. */
+function RevealText({
+  text,
+  animate,
+  streaming,
+  onRevealChange,
+}: {
+  text: string;
+  animate: boolean;
+  streaming: boolean;
+  onRevealChange: (busy: boolean) => void;
+}) {
+  const { shown, isRevealing } = useSmoothReveal(text, animate);
+  const busy = streaming || isRevealing;
+  React.useEffect(() => {
+    onRevealChange(busy);
+  }, [busy, onRevealChange]);
+
+  return (
+    <div className="mb-3">
+      <MarkdownMessage text={shown} isTyping={busy} />
+    </div>
+  );
+}
 
 interface ChatMessageProps {
   message: ChatMessageItem;
@@ -41,6 +97,8 @@ export function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content);
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
+  // True while a new reply is still typing; hides the action buttons.
+  const [isTyping, setIsTyping] = useState(!!message.animate);
 
   const handleCopy = async (id: number, text: string) => {
     try {
@@ -53,19 +111,7 @@ export function ChatMessage({
   };
 
   if (message.type === "thinking") {
-    return (
-      <div className="flex flex-col space-y-4">
-        <div className="flex items-center gap-2">
-          <AiSparkleIcon />
-          <span className="text-text-100 text-sm">Tailgrids AI 2.0</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="size-2 animate-bounce rounded-full bg-primary-400 [animation-delay:-0.3s]" />
-          <div className="size-2 animate-bounce rounded-full bg-primary-400 [animation-delay:-0.15s]" />
-          <div className="size-2 animate-bounce rounded-full bg-primary-400" />
-        </div>
-      </div>
-    );
+    return <ThinkingIndicator model={message.model} />;
   }
 
   if (message.type === "user") {
@@ -106,7 +152,9 @@ export function ChatMessage({
           ) : (
             <>
               <div className="bg-background-soft-100 rounded-3xl rounded-tr-md px-5 py-4">
-                <p className="text-title-50 text-base">{message.content}</p>
+                <p className="text-title-50 text-base whitespace-pre-wrap wrap-break-word">
+                  {message.content}
+                </p>
               </div>
               <div className="mt-2.5 flex justify-end gap-1.5">
                 {message.actions.includes("copy") && (
@@ -139,15 +187,22 @@ export function ChatMessage({
 
   return (
     <div className="flex flex-col space-y-4">
-      <div className="flex items-center gap-2">
-        <AiSparkleIcon />
-        <span className="text-text-100 text-sm">Tailgrids AI 2.0</span>
-      </div>
+      <AiLabel model={message.model} active={isTyping} />
 
       <div>
-        <p className="text-title-50 mb-3 leading-relaxed">{message.content}</p>
+        <RevealText
+          text={message.content}
+          animate={!!message.animate}
+          streaming={!!message.streaming}
+          onRevealChange={setIsTyping}
+        />
 
-        <div className="flex items-center gap-1.5">
+        <div
+          className={cn(
+            "flex items-center gap-1.5 transition-opacity duration-300",
+            isTyping && "pointer-events-none opacity-0"
+          )}
+        >
           {message.actions.includes("copy") && (
             <TooltipButton
               onClick={() => handleCopy(message.id, message.content)}

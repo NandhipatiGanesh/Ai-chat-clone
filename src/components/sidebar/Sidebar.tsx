@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { type ChatConversation, type ProjectWorkspace } from "@/data/chats";
+import {
+  type ChatConversation,
+  type ProjectTarget,
+  type ProjectWorkspace,
+} from "@/data/chats";
+import type { ApiStatus } from "@/components/AiChatApp";
 import { type SettingsTabId } from "@/data/settings";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { CreateProjectModal } from "@/components/modals/CreateProjectModal";
@@ -17,16 +22,20 @@ interface SidebarProps {
   isMobileOpen: boolean;
   setIsMobileOpen: (open: boolean) => void;
   projects: ProjectWorkspace[];
+  projectTargets: ProjectTarget[];
   chats: ChatConversation[];
+  apiStatus: ApiStatus;
+  onRetry: () => void;
+  onMoveChat: (chatId: string, projectId: string) => void;
   activeChatId: string | null;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
   onOpenSearch: () => void;
   onCreateProject: (name: string) => void;
   onRenameChat: (id: string, title: string) => void;
-  onRenameProject: (name: string) => void;
+  onRenameProject: (projectId: string) => void;
   onConfirmDeleteChat: (id: string, title: string) => void;
-  onConfirmDeleteProject: (name: string) => void;
+  onConfirmDeleteProject: (projectId: string) => void;
   onLogout: () => void;
   onOpenSettings: (tab?: SettingsTabId) => void;
   onNotify?: (message: string) => void;
@@ -38,7 +47,11 @@ export function Sidebar({
   isMobileOpen,
   setIsMobileOpen,
   projects,
+  projectTargets,
   chats,
+  apiStatus,
+  onRetry,
+  onMoveChat,
   activeChatId,
   onSelectChat,
   onNewChat,
@@ -96,11 +109,28 @@ export function Sidebar({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className={cn("space-y-8", isExpanded ? "block" : "hidden")}>
+            {apiStatus === "loading" && (
+              <p className="text-text-200 px-3 text-sm">Loading chats…</p>
+            )}
+            {apiStatus === "error" && (
+              <div className="rounded-lg border border-base-100 px-3 py-3 text-sm text-text-100">
+                <p className="mb-2">Can&apos;t reach the API server.</p>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="text-primary-500 cursor-pointer font-medium hover:underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             <SidebarProjects
               workspaces={projects}
               expandedWorkspace={expandedWorkspace}
               activeChatId={activeChatId}
               onToggleWorkspace={handleToggleWorkspace}
+              projectTargets={projectTargets}
+              onMoveChat={onMoveChat}
               onSelectChat={onSelectChat}
               onRenameChat={onRenameChat}
               onRenameProject={onRenameProject}
@@ -110,6 +140,9 @@ export function Sidebar({
             />
             <SidebarChatHistory
               chats={chats}
+              projectTargets={projectTargets}
+              onMoveChat={onMoveChat}
+              showEmpty={apiStatus === "ready"}
               activeChatId={activeChatId}
               onSelectChat={onSelectChat}
               onRenameChat={onRenameChat}

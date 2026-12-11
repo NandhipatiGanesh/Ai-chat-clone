@@ -2,13 +2,12 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
-  AI_MODELS,
   CHAT_TOOLS,
-  DEFAULT_MODEL_VALUE,
   QUICK_ACTIONS,
   type ChatToolOption,
   type QuickActionOption,
 } from "@/data/models";
+import type { ApiModel } from "@/lib/api";
 import {
   ArrowUpIcon,
   ChevronDownIcon,
@@ -67,6 +66,9 @@ interface ChatInputBoxProps {
   setInputValue: (value: string) => void;
   onSend: (overrideText?: string) => void;
   variant?: "centered" | "bottom";
+  models: ApiModel[];
+  selectedModel: string;
+  onSelectModel: (model: string) => void;
 }
 
 export function ChatInputBox({
@@ -74,8 +76,10 @@ export function ChatInputBox({
   setInputValue,
   onSend,
   variant = "centered",
+  models,
+  selectedModel,
+  onSelectModel,
 }: ChatInputBoxProps) {
-  const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL_VALUE);
   const [selectedTool, setSelectedTool] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -91,8 +95,7 @@ export function ChatInputBox({
     }
   }, [inputValue]);
 
-  const currentModel =
-    AI_MODELS.find((m) => m.value === selectedModel) || AI_MODELS[2];
+  const currentModelLabel = selectedModel || "No model";
   const currentTool = CHAT_TOOLS.find((t) => t.value === selectedTool);
 
   const containerClass =
@@ -205,27 +208,34 @@ export function ChatInputBox({
               <div className="shrink-0">
                 <Dropdown>
                   <DropdownTrigger className="group underline-none hover:bg-background-soft-100 text-title-50 data-pressed:bg-background-soft-100 inline-flex cursor-pointer items-center justify-center md:gap-2 rounded-full w-9 h-9 p-0 md:w-auto md:h-auto md:px-3 md:py-2 text-sm font-medium transition-colors outline-none shrink-0">
-                    <ModelProviderIcon provider={currentModel.provider} />
+                    <ModelProviderIcon provider="ollama" />
                     <span className="hidden md:inline">
-                      {currentModel.shortLabel}
+                      {currentModelLabel}
                     </span>
                     <ChevronDownIcon className="hidden md:block size-4 sm:size-5 transition-transform duration-200 group-data-open:rotate-180" />
                   </DropdownTrigger>
                   <DropdownContent
                     placement="bottom start"
-                    className={cn(dropdownStyles.dropdown, "w-45 shadow-md")}
+                    className={cn(dropdownStyles.dropdown, "w-56 shadow-md")}
                   >
-                    {AI_MODELS.map((model) => (
+                    {models.length === 0 && (
+                      <p className="text-text-200 px-3 py-2 text-sm">
+                        No Ollama models found.
+                      </p>
+                    )}
+                    {models.map((model) => (
                       <DropdownOptionItem
                         key={model.id}
                         item={{
                           id: model.id,
-                          label: model.label,
-                          value: model.value,
-                          icon: <ModelProviderIcon provider={model.provider} />,
+                          label: model.parameter_size
+                            ? `${model.name} · ${model.parameter_size}`
+                            : model.name,
+                          value: model.id,
+                          icon: <ModelProviderIcon provider="ollama" />,
                         }}
-                        isSelected={selectedModel === model.value}
-                        onClick={() => setSelectedModel(model.value)}
+                        isSelected={selectedModel === model.id}
+                        onClick={() => onSelectModel(model.id)}
                       />
                     ))}
                   </DropdownContent>

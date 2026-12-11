@@ -27,6 +27,8 @@ import {
   ModalOverlayBackdrop,
 } from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
+import { AiSparkleIcon } from "@/components/icons/ModelIcons";
+import { MemoryTab } from "./MemoryTab";
 import { cn } from "@/lib/utils";
 
 interface SettingsModalProps {
@@ -531,6 +533,11 @@ function SettingsModalBody({
       icon: <SlidersIcon className="size-5" />,
     },
     {
+      id: "memory",
+      label: "Memory",
+      icon: <AiSparkleIcon />,
+    },
+    {
       id: "plan",
       label: "Plan & Billing",
       icon: <WalletIcon className="size-5" />,
@@ -556,6 +563,8 @@ function SettingsModalBody({
         return (
           <PreferenceTab theme={theme} setTheme={setTheme} onClose={onClose} />
         );
+      case "memory":
+        return <MemoryTab onClose={onClose} onNotify={onNotify} />;
       case "plan":
         return <PlanTab onClose={onClose} onNotify={onNotify} />;
       case "resources":

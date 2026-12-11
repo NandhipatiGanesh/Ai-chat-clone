@@ -1,4 +1,4 @@
-export type ModelProvider = "gpt" | "claude" | "gemini";
+export type ModelProvider = "gpt" | "claude" | "gemini" | "ollama";
 
 export interface AiModelOption {
   id: string;

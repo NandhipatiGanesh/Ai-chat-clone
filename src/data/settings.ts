@@ -1,4 +1,4 @@
-export type SettingsTabId = "account" | "preference" | "plan" | "resources";
+export type SettingsTabId = "account" | "preference" | "memory" | "plan" | "resources";
 
 export interface UserProfile {
   name: string;

@@ -102,5 +102,22 @@ export function ModelProviderIcon({ provider }: { provider: ModelProvider }) {
       return <ClaudeIcon />;
     case "gemini":
       return <GeminiIcon />;
+    case "ollama":
+      return <LocalModelIcon />;
   }
+}
+
+export function LocalModelIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="9" height="9" rx="2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="6" y="6" width="4" height="4" rx="0.75" fill="currentColor" />
+      <path
+        d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }

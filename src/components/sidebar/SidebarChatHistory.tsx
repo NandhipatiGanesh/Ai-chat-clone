@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { MOVE_TARGET_PROJECTS, type ChatConversation } from "@/data/chats";
+import { type ChatConversation, type ProjectTarget } from "@/data/chats";
 import {
   ChevronRightIcon,
   EditPencilIcon,
@@ -22,6 +22,9 @@ import { cn } from "@/lib/utils";
 
 interface SidebarChatHistoryProps {
   chats: ChatConversation[];
+  projectTargets: ProjectTarget[];
+  onMoveChat: (chatId: string, projectId: string) => void;
+  showEmpty?: boolean;
   activeChatId: string | null;
   onSelectChat: (id: string) => void;
   onRenameChat: (id: string, title: string) => void;
@@ -32,6 +35,8 @@ interface SidebarChatHistoryProps {
 function ChatHistoryGroup({
   title,
   items,
+  projectTargets,
+  onMoveChat,
   activeChatId,
   onSelectChat,
   onRenameChat,
@@ -40,6 +45,8 @@ function ChatHistoryGroup({
 }: {
   title: string;
   items: ChatConversation[];
+  projectTargets: ProjectTarget[];
+  onMoveChat: (chatId: string, projectId: string) => void;
   activeChatId: string | null;
   onSelectChat: (id: string) => void;
   onRenameChat: (id: string, title: string) => void;
@@ -93,6 +100,7 @@ function ChatHistoryGroup({
                       <EditPencilIcon className="size-4.5" />
                       <span>Rename</span>
                     </DropdownItem>
+                    {projectTargets.length > 0 && (
                     <DropdownSubmenu>
                       <DropdownItem className={dropdownStyles.dropdownItem}>
                         <FolderIcon className="size-4.5" />
@@ -106,20 +114,19 @@ function ChatHistoryGroup({
                           "w-45 shadow-md"
                         )}
                       >
-                        {MOVE_TARGET_PROJECTS.map((target) => (
+                        {projectTargets.map((target) => (
                           <DropdownItem
-                            key={target}
-                            onAction={() =>
-                              onNotify?.(`Moved "${chat.title}" to ${target}.`)
-                            }
+                            key={target.id}
+                            onAction={() => onMoveChat(chat.id, target.id)}
                             className={dropdownStyles.dropdownItem}
                           >
                             <FolderIcon className="size-4.5" />
-                            <span>{target}</span>
+                            <span>{target.name}</span>
                           </DropdownItem>
                         ))}
                       </DropdownContent>
                     </DropdownSubmenu>
+                    )}
                     <DropdownItem
                       onAction={() =>
                         onNotify?.(`Share link copied for "${chat.title}".`)
@@ -147,43 +154,70 @@ function ChatHistoryGroup({
   );
 }
 
+function groupLabel(updatedAt: string | undefined, now: Date): string {
+  if (!updatedAt) return "Older";
+  const d = new Date(updatedAt);
+  if (Number.isNaN(d.getTime())) return "Older";
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const daysAgo = (n: number) =>
+    new Date(startOfToday.getTime() - n * 24 * 60 * 60 * 1000);
+  if (d >= startOfToday) return "Today";
+  if (d >= daysAgo(1)) return "Yesterday";
+  if (d >= daysAgo(7)) return "Previous 7 days";
+  if (d >= daysAgo(30)) return "Previous 30 days";
+  return "Older";
+}
+
+const GROUP_ORDER = [
+  "Today",
+  "Yesterday",
+  "Previous 7 days",
+  "Previous 30 days",
+  "Older",
+];
+
 export function SidebarChatHistory({
   chats,
+  projectTargets,
+  onMoveChat,
+  showEmpty,
   activeChatId,
   onSelectChat,
   onRenameChat,
   onConfirmDeleteChat,
   onNotify,
 }: SidebarChatHistoryProps) {
-  const todayChats = chats.slice(0, 2);
-  const yesterdayChats = chats.slice(2, 5);
+  const now = new Date();
+  const groups = new Map<string, ChatConversation[]>();
+  for (const chat of chats) {
+    const label = groupLabel(chat.updatedAt, now);
+    groups.set(label, [...(groups.get(label) ?? []), chat]);
+  }
+
+  if (chats.length === 0) {
+    return showEmpty ? (
+      <p className="text-text-200 px-3 text-sm">
+        Start a new chat from the box on the right.
+      </p>
+    ) : null;
+  }
 
   return (
-    <div>
-      {todayChats.length > 0 && (
-        <div className="mb-6">
-          <ChatHistoryGroup
-            title="Today"
-            items={todayChats}
-            activeChatId={activeChatId}
-            onSelectChat={onSelectChat}
-            onRenameChat={onRenameChat}
-            onConfirmDeleteChat={onConfirmDeleteChat}
-            onNotify={onNotify}
-          />
-        </div>
-      )}
-      {yesterdayChats.length > 0 && (
+    <div className="space-y-6">
+      {GROUP_ORDER.filter((label) => groups.has(label)).map((label) => (
         <ChatHistoryGroup
-          title="Yesterday"
-          items={yesterdayChats}
+          key={label}
+          title={label}
+          items={groups.get(label)!}
+          projectTargets={projectTargets}
+          onMoveChat={onMoveChat}
           activeChatId={activeChatId}
           onSelectChat={onSelectChat}
           onRenameChat={onRenameChat}
           onConfirmDeleteChat={onConfirmDeleteChat}
           onNotify={onNotify}
         />
-      )}
+      ))}
     </div>
   );
 }

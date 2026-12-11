@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { MOVE_TARGET_PROJECTS, type ProjectWorkspace } from "@/data/chats";
+import { type ProjectTarget, type ProjectWorkspace } from "@/data/chats";
 import {
   ChevronRightIcon,
   EditPencilIcon,
@@ -23,19 +23,23 @@ import { cn } from "@/lib/utils";
 
 interface SidebarProjectsProps {
   workspaces: ProjectWorkspace[];
+  projectTargets: ProjectTarget[];
+  onMoveChat: (chatId: string, projectId: string) => void;
   expandedWorkspace: string | null;
   activeChatId: string | null;
   onToggleWorkspace: (name: string) => void;
   onSelectChat: (id: string) => void;
   onRenameChat?: (id: string, title: string) => void;
-  onRenameProject?: (name: string) => void;
+  onRenameProject?: (projectId: string) => void;
   onConfirmDeleteChat?: (id: string, title: string) => void;
-  onConfirmDeleteProject?: (name: string) => void;
+  onConfirmDeleteProject?: (projectId: string) => void;
   onNotify?: (message: string) => void;
 }
 
 export function SidebarProjects({
   workspaces,
+  projectTargets,
+  onMoveChat,
   expandedWorkspace,
   activeChatId,
   onToggleWorkspace,
@@ -50,18 +54,18 @@ export function SidebarProjects({
     <div>
       <ul className="space-y-1">
         {workspaces.map((workspace) => (
-          <li key={workspace.name} className="relative">
+          <li key={workspace.id} className="relative">
             {workspace.hasSubmenu ? (
               <>
                 <div className="group relative">
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => onToggleWorkspace(workspace.name)}
+                    onClick={() => onToggleWorkspace(workspace.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        onToggleWorkspace(workspace.name);
+                        onToggleWorkspace(workspace.id);
                       }
                     }}
                     className="hover:bg-background-soft-200 text-text-100 group/item relative flex h-9 w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg p-3 pr-2 text-left text-sm"
@@ -102,43 +106,12 @@ export function SidebarProjects({
                               <span>Pin</span>
                             </DropdownItem>
                             <DropdownItem
-                              onAction={() => onRenameProject?.(workspace.name)}
+                              onAction={() => onRenameProject?.(workspace.id)}
                               className={dropdownStyles.dropdownItem}
                             >
                               <EditPencilIcon className="size-4.5" />
                               <span>Rename</span>
                             </DropdownItem>
-                            <DropdownSubmenu>
-                              <DropdownItem
-                                className={dropdownStyles.dropdownItem}
-                              >
-                                <FolderIcon className="size-4.5" />
-                                <span>Move to project</span>
-                                <ChevronRightIcon className="ml-auto size-4" />
-                              </DropdownItem>
-                              <DropdownContent
-                                placement="right top"
-                                className={cn(
-                                  dropdownStyles.dropdown,
-                                  "w-45 shadow-md"
-                                )}
-                              >
-                                {MOVE_TARGET_PROJECTS.map((target) => (
-                                  <DropdownItem
-                                    key={target}
-                                    onAction={() =>
-                                      onNotify?.(
-                                        `Moved "${workspace.name}" to ${target}.`
-                                      )
-                                    }
-                                    className={dropdownStyles.dropdownItem}
-                                  >
-                                    <FolderIcon className="size-4.5" />
-                                    <span>{target}</span>
-                                  </DropdownItem>
-                                ))}
-                              </DropdownContent>
-                            </DropdownSubmenu>
                             <DropdownItem
                               onAction={() =>
                                 onNotify?.(
@@ -152,7 +125,7 @@ export function SidebarProjects({
                             </DropdownItem>
                             <DropdownItem
                               onAction={() =>
-                                onConfirmDeleteProject?.(workspace.name)
+                                onConfirmDeleteProject?.(workspace.id)
                               }
                               className={dropdownStyles.dropdownItem}
                             >
@@ -166,8 +139,13 @@ export function SidebarProjects({
                   </div>
                 </div>
 
-                {expandedWorkspace === workspace.name && (
+                {expandedWorkspace === workspace.id && (
                   <div className="mt-1 w-full pl-7">
+                    {workspace.submenuItems?.length === 0 && (
+                      <p className="text-text-200 px-3 py-2 text-sm">
+                        No chats in this project yet.
+                      </p>
+                    )}
                     <ul className="text-text-50 text-sm space-y-1">
                       {workspace.submenuItems?.map((item) => (
                         <li key={item.id} className="group relative">
@@ -220,6 +198,7 @@ export function SidebarProjects({
                                   <EditPencilIcon className="size-4.5" />
                                   <span>Rename</span>
                                 </DropdownItem>
+                                {projectTargets.some((t) => t.id !== workspace.id) && (
                                 <DropdownSubmenu>
                                   <DropdownItem
                                     className={dropdownStyles.dropdownItem}
@@ -235,22 +214,23 @@ export function SidebarProjects({
                                       "w-45 shadow-md"
                                     )}
                                   >
-                                    {MOVE_TARGET_PROJECTS.map((target) => (
+                                    {projectTargets
+                                      .filter((t) => t.id !== workspace.id)
+                                      .map((target) => (
                                       <DropdownItem
-                                        key={target}
+                                        key={target.id}
                                         onAction={() =>
-                                          onNotify?.(
-                                            `Moved "${item.title}" to ${target}.`
-                                          )
+                                          onMoveChat(item.id, target.id)
                                         }
                                         className={dropdownStyles.dropdownItem}
                                       >
                                         <FolderIcon className="size-4.5" />
-                                        <span>{target}</span>
+                                        <span>{target.name}</span>
                                       </DropdownItem>
                                     ))}
                                   </DropdownContent>
                                 </DropdownSubmenu>
+                                )}
                                 <DropdownItem
                                   onAction={() =>
                                     onNotify?.(
@@ -284,7 +264,7 @@ export function SidebarProjects({
               <div className="group relative">
                 <button
                   type="button"
-                  onClick={() => onToggleWorkspace(workspace.name)}
+                  onClick={() => onToggleWorkspace(workspace.id)}
                   className="hover:bg-background-soft-200 text-text-100 relative flex h-9 w-full items-center gap-2 overflow-hidden rounded-lg p-3 pr-3 text-sm cursor-pointer text-left"
                 >
                   <FolderIcon className="size-5 shrink-0" />
