@@ -15,6 +15,7 @@ import { SidebarHeader } from "./SidebarHeader";
 import { SidebarProjects } from "./SidebarProjects";
 import { SidebarChatHistory } from "./SidebarChatHistory";
 import { SidebarUserMenu } from "./SidebarUserMenu";
+import { ChatListSkeleton } from "@/components/ui/Skeleton";
 
 interface SidebarProps {
   isExpanded: boolean;
@@ -109,9 +110,7 @@ export function Sidebar({
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className={cn("space-y-8", isExpanded ? "block" : "hidden")}>
-            {apiStatus === "loading" && (
-              <p className="text-text-200 px-3 text-sm">Loading chats…</p>
-            )}
+            {apiStatus === "loading" && <ChatListSkeleton />}
             {apiStatus === "error" && (
               <div className="rounded-lg border border-base-100 px-3 py-3 text-sm text-text-100">
                 <p className="mb-2">Can&apos;t reach the API server.</p>

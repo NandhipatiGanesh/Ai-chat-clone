@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { ChatInputBox, type ComposerProps } from "./ChatInputBox";
 import { ChatMessage } from "./ChatMessage";
 import type { ApiSource } from "@/lib/api";
+import { MessagesSkeleton } from "@/components/ui/Skeleton";
 
 /** What the loader shows before the reply starts (web search progress). */
 export interface ThinkingInfo {
@@ -171,11 +172,7 @@ export function ChatThread({
         className="mx-auto w-full max-w-207.5 flex-1 overflow-y-auto custom-scrollbar pb-16 sm:pb-20"
       >
         <div ref={contentRef} className="space-y-6 p-4 pb-48">
-          {isLoading && messages.length === 0 && (
-            <p className="text-text-200 py-8 text-center text-sm">
-              Loading messages…
-            </p>
-          )}
+          {isLoading && messages.length === 0 && <MessagesSkeleton />}
           {messages.map((message) => (
             <ChatMessage
               key={message.id}
