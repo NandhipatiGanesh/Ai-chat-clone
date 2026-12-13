@@ -27,6 +27,7 @@ import {
 import { TooltipButton } from "@/components/ui/TooltipButton";
 import { cn } from "@/lib/utils";
 import { ImageLightbox } from "./ImageLightbox";
+import { CollapsibleText } from "./CollapsibleText";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { useSmoothReveal } from "./useSmoothReveal";
 
@@ -248,15 +249,17 @@ export function ChatMessage({
               {!!message.images?.length && <MessageImages images={message.images} />}
               {message.content && (
                 <div className="bg-background-soft-100 rounded-3xl rounded-tr-md px-5 py-4">
-                  {message.content.includes("```") ? (
-                    <div className="text-title-50 min-w-0 text-base">
-                      <MarkdownMessage text={message.content} />
-                    </div>
-                  ) : (
-                    <p className="text-title-50 text-base whitespace-pre-wrap wrap-break-word">
-                      {message.content}
-                    </p>
-                  )}
+                  <CollapsibleText>
+                    {message.content.includes("```") ? (
+                      <div className="text-title-50 min-w-0 text-base">
+                        <MarkdownMessage text={message.content} />
+                      </div>
+                    ) : (
+                      <p className="text-title-50 text-base whitespace-pre-wrap wrap-break-word">
+                        {message.content}
+                      </p>
+                    )}
+                  </CollapsibleText>
                 </div>
               )}
               <div className="mt-2.5 flex justify-end gap-1.5">
