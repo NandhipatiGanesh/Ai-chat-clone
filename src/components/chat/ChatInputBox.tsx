@@ -317,7 +317,7 @@ export function ChatInputBox({
                   </DropdownTrigger>
                   <DropdownContent placement="top end" className={cn(dropdownStyles.dropdown, "w-80 shadow-md max-h-[60vh] overflow-y-auto")}>
                     {models.length === 0 && (
-                      <p className="text-text-200 px-3 py-2 text-sm">No models found.</p>
+                      <p className="text-text-200 px-3 py-2 text-sm">No Ollama models found.</p>
                     )}
                     {models.map((model) => {
                       const info = describeModel(model.id, model.capabilities);

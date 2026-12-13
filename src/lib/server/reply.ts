@@ -28,7 +28,7 @@ export async function chooseModel(
   if (!models.length) {
     throw new HttpError(
       502,
-      "No models available. Install an Ollama model, or set AI_MODELS.",
+      "No Ollama models installed. Run: ollama pull <model>",
     );
   }
   const chosen =
@@ -42,7 +42,7 @@ export async function chooseModel(
   if (!vision) {
     throw new HttpError(
       400,
-      "None of the available models can read images. Add one that can (e.g. gemma3:4b or a Gemini model).",
+      "None of your installed models can read images. Install one with: ollama pull gemma3:4b",
     );
   }
   return {
