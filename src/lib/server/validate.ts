@@ -177,8 +177,8 @@ export function newPassword(value: unknown): string {
 
 // ---- modes ----------------------------------------------------------------------
 
-/** How a message is answered: plain chat, with a web search, or as a coding helper. */
-export const MODES = ["chat", "web", "news", "code"] as const;
+/** How a message is answered: plain chat, or as a coding helper. */
+export const MODES = ["chat", "code"] as const;
 export type ChatMode = (typeof MODES)[number];
 
 export function optionalMode(value: unknown): ChatMode {
@@ -191,6 +191,10 @@ export function optionalMode(value: unknown): ChatMode {
   }
   return value as ChatMode;
 }
+
+/** The mode a saved message was sent with; old modes (web search) count as chat. */
+export const storedMode = (value: unknown): ChatMode =>
+  (MODES as readonly unknown[]).includes(value) ? (value as ChatMode) : "chat";
 
 /** Message text; may be empty only when images are attached. */
 export function messageText(value: unknown, hasImages: boolean): string {

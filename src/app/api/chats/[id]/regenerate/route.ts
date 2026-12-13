@@ -1,7 +1,7 @@
 // POST /api/chats/:id/regenerate {model?}
 //   Asks again for the last reply and streams it like
 //   POST /api/chats/:id/messages (without user_message in the start event).
-//   Reuses how the last message was sent (web search, code mode) and its images.
+//   Reuses how the last message was sent (code mode) and its images.
 //   The old reply is replaced only when the new one is complete.
 import { after } from "next/server";
 import type { ApiMessage } from "@/lib/api";
@@ -22,9 +22,9 @@ import {
   replaceLastReply,
   reserveMessageIds,
 } from "@/lib/server/store";
-import { optionalMode, optionalModel, uuidParam } from "@/lib/server/validate";
+import { optionalModel, storedMode, uuidParam } from "@/lib/server/validate";
 
-// Long replies (and web search first) can take a while; allow up to 5 minutes.
+// Long replies can take a while; allow up to 5 minutes.
 export const maxDuration = 300;
 
 export function POST(
@@ -51,7 +51,7 @@ export function POST(
     if (!question || question.role !== "user")
       throw new HttpError(400, "nothing to regenerate");
 
-    const mode = optionalMode(question.mode);
+    const mode = storedMode(question.mode);
     const { model, canSee, notice } = await chooseModel(
       requested,
       !!question.images?.length,

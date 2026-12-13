@@ -84,7 +84,7 @@ export interface ApiSource {
 }
 
 /** How a message is answered. */
-export type ChatMode = "chat" | "web" | "news" | "code";
+export type ChatMode = "chat" | "code";
 
 export interface ApiModel {
   id: string;

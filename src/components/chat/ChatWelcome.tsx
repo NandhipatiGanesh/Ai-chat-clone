@@ -12,8 +12,8 @@ export function ChatWelcome({ composer }: { composer: ComposerProps }) {
             Hey, How Can I Assist?
           </h1>
           <p className="text-text-100 text-sm leading-5">
-            Chat with Fallen on your own models. Search the web, ask about
-            images, or get help with code.
+            Chat with Fallen on your own models. Ask about images or get help
+            with code.
           </p>
         </div>
 

@@ -11,9 +11,7 @@ import {
   ChevronDownIcon,
   CloseIcon,
   CodeIcon,
-  GlobeIcon,
   ImageIcon,
-  NewsDocIcon,
   PaperclipIcon,
   ToolsSlidersSmallIcon,
 } from "@/components/icons/Icons";
@@ -30,10 +28,6 @@ import { ImageLightbox } from "./ImageLightbox";
 
 function ModeIcon({ iconKey, className = "size-4" }: { iconKey: QuickAction["iconKey"]; className?: string }) {
   switch (iconKey) {
-    case "web":
-      return <GlobeIcon className={className} />;
-    case "news":
-      return <NewsDocIcon className={className} />;
     case "code":
       return <CodeIcon className={className} />;
     case "image":

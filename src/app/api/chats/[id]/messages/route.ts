@@ -2,14 +2,12 @@
 //   Answers the new message and streams the reply back as NDJSON events,
 //   one per line:
 //     {"type":"start","user_message":{...},"reply_id":7,"model":"...","notice"?:"..."}
-//     {"type":"status","text":"Searching the web…"}       (web search only)
-//     {"type":"sources","sources":[{title,url}],"query":"…"} (web search only)
 //     {"type":"delta","content":"Hel"}   (repeated as the model writes)
 //     {"type":"done","reply":{...}}
 //     {"type":"error","detail":"..."}    (instead of done, if it fails)
 //   The message, its images and the reply are saved only when the reply is complete.
 //
-//   mode: "chat" (default), "web" or "news" (search the web first), "code" (coding helper).
+//   mode: "chat" (default) or "code" (coding helper).
 //   images: up to 4 base64 images (JPEG, PNG, WebP or GIF), checked on the server.
 //   The model reads Fallen's instructions + memories + this chat's summary,
 //   then the most recent messages of this chat (see context.ts and reply.ts).
@@ -36,7 +34,7 @@ import {
   uuidParam,
 } from "@/lib/server/validate";
 
-// Long replies (and web search first) can take a while; allow up to 5 minutes.
+// Long replies can take a while; allow up to 5 minutes.
 export const maxDuration = 300;
 
 export function POST(

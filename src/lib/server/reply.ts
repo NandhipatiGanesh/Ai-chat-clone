@@ -1,6 +1,6 @@
 // Shared by "send message" and "regenerate": picks the model, prepares the
-// history (with images when the model can see them), runs a web search when
-// asked, and streams the model's answer.
+// history (with images when the model can see them), and streams the
+// model's answer.
 import "server-only";
 import type { ApiMessage, ApiSource, StreamEvent } from "@/lib/api";
 import { describeModel } from "@/data/modelInfo";
@@ -9,7 +9,6 @@ import { HttpError } from "./errors";
 import { listModels, ollamaReplyStream, type History } from "./ollama";
 import { loadImages, type Memory } from "./store";
 import type { ChatMode } from "./validate";
-import { resultsPrompt, searchQueryFor, webSearch } from "./websearch";
 
 /** Images are expensive for small models: only the latest few are sent as pictures. */
 const MAX_IMAGE_MESSAGES = 2;
@@ -109,32 +108,10 @@ export async function streamAnswer(opts: {
   const { send, model, mode, history } = opts;
   const last = history[history.length - 1];
   const extra: string[] = [];
-  let sources: ApiSource[] = [];
+  const sources: ApiSource[] = [];
 
   if (mode === "code") extra.push(CODE_PROMPT);
   if (last?.images?.length) extra.push(IMAGE_PROMPT);
-
-  if (mode === "web" || mode === "news") {
-    const news = mode === "news";
-    send({ type: "status", text: "Working out what to search for…" });
-    const query = await searchQueryFor(
-      model,
-      last?.content ?? "",
-      history.slice(0, -1),
-      news,
-    );
-    send({ type: "status", text: `Searching the web for “${query}”` });
-    const results = await webSearch(query);
-    sources = results.map(({ title, url }) => ({ title, url }));
-    send({ type: "sources", sources, query });
-    send({
-      type: "status",
-      text: results.length
-        ? `Reading ${results.length} sources…`
-        : "No results found",
-    });
-    extra.push(resultsPrompt(results, news));
-  }
 
   const pieces = await ollamaReplyStream(
     model,

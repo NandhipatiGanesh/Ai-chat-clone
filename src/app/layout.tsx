@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/components/providers/ThemeProvider";
 export const metadata: Metadata = {
   title: "Fallen",
   description:
-    "Fallen: an AI assistant running on your own Ollama models, with web search, image understanding and code help.",
+    "Fallen: an AI assistant running on your own Ollama models, with image understanding and code help.",
   icons: {
     icon: "/images/favicon.svg",
   },

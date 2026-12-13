@@ -2,7 +2,7 @@
 //
 //   OLLAMA_URL      where Ollama is. Default http://localhost:11434 (your PC).
 //                   Use https://ollama.com for Ollama Cloud (e.g. on Vercel).
-//   OLLAMA_API_KEY  needed for Ollama Cloud (and web search). Only sent to
+//   OLLAMA_API_KEY  needed for Ollama Cloud. Only sent to
 //                   ollama.com, never to a local Ollama or to the browser.
 //   OLLAMA_MODELS   optional comma-separated list of models to offer, in order,
 //                   e.g. "gemma4:31b,glm-5.3". Needed for the cloud, which has

@@ -104,7 +104,7 @@ export const SKILL_LABELS: Record<ModelSkill, string> = {
   vision: "Images",
   reasoning: "Reasoning",
   code: "Code",
-  tools: "Web search",
+  tools: "Tools",
   fast: "Fast",
 };
 
