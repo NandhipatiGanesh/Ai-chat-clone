@@ -2,6 +2,9 @@
 
 import React, { useState } from "react";
 import { type ChatMessageItem } from "@/data/chats";
+import { CHAT_MODES } from "@/data/models";
+import { describeModel } from "@/data/modelInfo";
+import type { ApiImage, ApiSource } from "@/lib/api";
 import {
   CheckIcon,
   CopyIcon,
@@ -23,6 +26,7 @@ import {
 } from "@/components/ui/Dropdown";
 import { TooltipButton } from "@/components/ui/TooltipButton";
 import { cn } from "@/lib/utils";
+import { ImageLightbox } from "./ImageLightbox";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { useSmoothReveal } from "./useSmoothReveal";
 
@@ -36,17 +40,94 @@ function AiLabel({ model, active }: { model?: string; active?: boolean }) {
         <AiSparkleIcon />
       </span>
       <span className="text-title-50 text-sm font-medium">{AI_NAME}</span>
+      {model && (
+        <span className="text-text-200 text-xs">· {describeModel(model).label}</span>
+      )}
     </div>
   );
 }
 
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** Numbered links to the web pages a reply used. */
+function SourceList({ sources, compact = false }: { sources: ApiSource[]; compact?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-label="Sources">
+      {sources.map((s, i) => (
+        <a
+          key={s.url}
+          href={s.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={s.title}
+          className={cn(
+            "border-base-100 hover:bg-background-soft-100 text-text-200 inline-flex max-w-56 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+            compact && "fallen-fade-in"
+          )}
+        >
+          <span className="bg-primary-500/10 text-primary-500 flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-medium">
+            {i + 1}
+          </span>
+          <span className="truncate">{compact ? hostOf(s.url) : s.title}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** Images in a user message; click one to see it full size. */
+function MessageImages({ images }: { images: ApiImage[] }) {
+  const [open, setOpen] = useState<ApiImage | null>(null);
+  return (
+    <>
+      <div className="mb-2 flex flex-wrap justify-end gap-2">
+        {images.map((img, i) => (
+          <button
+            key={img.id}
+            type="button"
+            onClick={() => setOpen(img)}
+            className={cn(
+              "border-base-100 bg-background-soft-100 block cursor-zoom-in overflow-hidden rounded-2xl border",
+              images.length === 1 ? "max-h-72 max-w-xs" : "size-28 sm:size-32"
+            )}
+            aria-label={`Open image ${i + 1}`}
+          >
+            <img
+              src={img.url}
+              alt={`Attached image ${i + 1}`}
+              loading="lazy"
+              className={cn(images.length === 1 ? "max-h-72 w-auto object-contain" : "size-full object-cover")}
+            />
+          </button>
+        ))}
+      </div>
+      {open && <ImageLightbox src={open.url} alt="Attached image" onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
 /** Shown while Fallen is waiting for the first words of a reply. */
-function ThinkingIndicator({ model }: { model?: string }) {
+function ThinkingIndicator({
+  model,
+  status,
+  sources,
+}: {
+  model?: string;
+  status?: string;
+  sources?: ApiSource[];
+}) {
   return (
     <div className="flex flex-col space-y-4" role="status" aria-live="polite">
       <AiLabel model={model} active />
       <div className="max-w-xl space-y-2.5">
-        <span className="fallen-shimmer-text text-sm">Thinking…</span>
+        <span className="fallen-shimmer-text block text-sm">{status ?? "Thinking…"}</span>
+        {!!sources?.length && <SourceList sources={sources} compact />}
         <div className="fallen-skeleton h-3 w-full" />
         <div className="fallen-skeleton h-3 w-11/12 [animation-delay:150ms]" />
         <div className="fallen-skeleton h-3 w-3/5 [animation-delay:300ms]" />
@@ -60,11 +141,13 @@ function RevealText({
   text,
   animate,
   streaming,
+  sources,
   onRevealChange,
 }: {
   text: string;
   animate: boolean;
   streaming: boolean;
+  sources?: ApiSource[];
   onRevealChange: (busy: boolean) => void;
 }) {
   const { shown, isRevealing } = useSmoothReveal(text, animate);
@@ -75,7 +158,7 @@ function RevealText({
 
   return (
     <div className="mb-3">
-      <MarkdownMessage text={shown} isTyping={busy} />
+      <MarkdownMessage text={shown} isTyping={busy} sources={sources} />
     </div>
   );
 }
@@ -110,8 +193,12 @@ export function ChatMessage({
     }
   };
 
+  const modeLabel = message.mode ? CHAT_MODES.find((m) => m.mode === message.mode)?.label : undefined;
+
   if (message.type === "thinking") {
-    return <ThinkingIndicator model={message.model} />;
+    return (
+      <ThinkingIndicator model={message.model} status={message.status} sources={message.sources} />
+    );
   }
 
   if (message.type === "user") {
@@ -151,11 +238,27 @@ export function ChatMessage({
             </div>
           ) : (
             <>
-              <div className="bg-background-soft-100 rounded-3xl rounded-tr-md px-5 py-4">
-                <p className="text-title-50 text-base whitespace-pre-wrap wrap-break-word">
-                  {message.content}
-                </p>
-              </div>
+              {modeLabel && (
+                <div className="mb-1.5 flex justify-end">
+                  <span className="bg-primary-500/10 text-primary-500 rounded-full px-2.5 py-0.5 text-xs font-medium">
+                    {modeLabel}
+                  </span>
+                </div>
+              )}
+              {!!message.images?.length && <MessageImages images={message.images} />}
+              {message.content && (
+                <div className="bg-background-soft-100 rounded-3xl rounded-tr-md px-5 py-4">
+                  {message.content.includes("```") ? (
+                    <div className="text-title-50 min-w-0 text-base">
+                      <MarkdownMessage text={message.content} />
+                    </div>
+                  ) : (
+                    <p className="text-title-50 text-base whitespace-pre-wrap wrap-break-word">
+                      {message.content}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="mt-2.5 flex justify-end gap-1.5">
                 {message.actions.includes("copy") && (
                   <TooltipButton
@@ -194,8 +297,14 @@ export function ChatMessage({
           text={message.content}
           animate={!!message.animate}
           streaming={!!message.streaming}
+          sources={message.sources}
           onRevealChange={setIsTyping}
         />
+        {!!message.sources?.length && (
+          <div className="mb-3">
+            <SourceList sources={message.sources} />
+          </div>
+        )}
 
         <div
           className={cn(

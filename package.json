@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:setup": "node --env-file=.env.local scripts/db-setup.mjs"
+    "db:setup": "node --dns-result-order=ipv4first --env-file=.env.local scripts/db-setup.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
     "clsx": "^2.1.1",
+    "highlight.js": "^11.12.0",
     "next": "^16.0.0",
     "react": "^19.0.0",
     "react-aria-components": "^1.8.0",

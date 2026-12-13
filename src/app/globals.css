@@ -517,3 +517,71 @@ html {
   background: var(--color-primary-500);
   animation: fallen-caret 1s ease-in-out infinite;
 }
+
+/* ---- Code colours (highlight.js tokens, dark theme) ---------------------- */
+.fallen-code .hljs { color: #e5e7eb; background: transparent; }
+.fallen-code .hljs-comment,
+.fallen-code .hljs-quote { color: #8b949e; font-style: italic; }
+.fallen-code .hljs-keyword,
+.fallen-code .hljs-selector-tag,
+.fallen-code .hljs-meta .hljs-keyword,
+.fallen-code .hljs-doctag { color: #ff7b72; }
+.fallen-code .hljs-string,
+.fallen-code .hljs-regexp,
+.fallen-code .hljs-meta .hljs-string { color: #a5d6ff; }
+.fallen-code .hljs-number,
+.fallen-code .hljs-literal,
+.fallen-code .hljs-variable.language_,
+.fallen-code .hljs-attr,
+.fallen-code .hljs-attribute,
+.fallen-code .hljs-selector-attr,
+.fallen-code .hljs-operator { color: #79c0ff; }
+.fallen-code .hljs-title,
+.fallen-code .hljs-title.function_,
+.fallen-code .hljs-section { color: #d2a8ff; }
+.fallen-code .hljs-title.class_,
+.fallen-code .hljs-type,
+.fallen-code .hljs-built_in,
+.fallen-code .hljs-params { color: #ffa657; }
+.fallen-code .hljs-name,
+.fallen-code .hljs-selector-id,
+.fallen-code .hljs-selector-class,
+.fallen-code .hljs-tag { color: #7ee787; }
+.fallen-code .hljs-meta,
+.fallen-code .hljs-symbol,
+.fallen-code .hljs-bullet { color: #79c0ff; }
+.fallen-code .hljs-addition { color: #aff5b4; background: rgba(46, 160, 67, 0.15); }
+.fallen-code .hljs-deletion { color: #ffdcd7; background: rgba(248, 81, 73, 0.15); }
+.fallen-code .hljs-emphasis { font-style: italic; }
+.fallen-code .hljs-strong { font-weight: 600; }
+
+/* ---- Web search citations: [1] as a small numbered chip ------------------ */
+.fallen-md a.fallen-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding: 0 0.3em;
+  margin: 0 0.1em;
+  border-radius: 999px;
+  font-size: 0.7em;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 0.25em;
+  text-decoration: none;
+  color: var(--color-primary-500);
+  background: color-mix(in srgb, var(--color-primary-500) 12%, transparent);
+}
+.fallen-md a.fallen-cite:hover {
+  background: color-mix(in srgb, var(--color-primary-500) 22%, transparent);
+}
+
+@keyframes fallen-fade-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+.fallen-fade-in { animation: fallen-fade-in 0.25s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .fallen-fade-in { animation: none; }
+}

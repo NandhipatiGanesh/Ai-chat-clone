@@ -20,28 +20,32 @@ import {
   dropdownStyles,
 } from "@/components/ui/Dropdown";
 import { cn } from "@/lib/utils";
-import { ChatInputBox } from "./ChatInputBox";
+import { ChatInputBox, type ComposerProps } from "./ChatInputBox";
 import { ChatMessage } from "./ChatMessage";
-import type { ApiModel } from "@/lib/api";
+import type { ApiSource } from "@/lib/api";
+
+/** What the loader shows before the reply starts (web search progress). */
+export interface ThinkingInfo {
+  status?: string;
+  sources?: ApiSource[];
+  /** The model that is answering (may differ from the selected one). */
+  model?: string;
+}
 
 interface ChatThreadProps {
   messages: ChatMessageItem[];
   isLoading?: boolean;
   projectTargets: ProjectTarget[];
   onMoveChat: (projectId: string) => void;
-  inputValue: string;
-  setInputValue: (value: string) => void;
-  onSend: (overrideText?: string) => void;
+  composer: ComposerProps;
   isThinking?: boolean;
+  thinking?: ThinkingInfo;
   onDeleteChat: () => void;
   onRenameChat: () => void;
   onEditMessage: (id: number, content: string) => void;
   onDeleteMessage: (id: number) => void;
   onRegenerate?: () => void;
   onNotify?: (message: string) => void;
-  models: ApiModel[];
-  selectedModel: string;
-  onSelectModel: (model: string) => void;
 }
 
 export function ChatThread({
@@ -49,19 +53,15 @@ export function ChatThread({
   isLoading = false,
   projectTargets,
   onMoveChat,
-  inputValue,
-  setInputValue,
-  onSend,
+  composer,
   isThinking = false,
+  thinking,
   onDeleteChat,
   onRenameChat,
   onEditMessage,
   onDeleteMessage,
   onRegenerate,
   onNotify,
-  models,
-  selectedModel,
-  onSelectModel,
 }: ChatThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -192,7 +192,9 @@ export function ChatThread({
                 type: "thinking",
                 content: "",
                 actions: [],
-                model: selectedModel,
+                model: thinking?.model ?? composer.selectedModel,
+                status: thinking?.status,
+                sources: thinking?.sources,
               }}
             />
           )}
@@ -200,15 +202,7 @@ export function ChatThread({
       </div>
 
       <div className="absolute right-0 bottom-0 left-0 bg-linear-to-t from-background-50 from-80% to-transparent p-4 pt-6 pb-5">
-        <ChatInputBox
-          variant="bottom"
-          inputValue={inputValue}
-          setInputValue={setInputValue}
-          onSend={onSend}
-          models={models}
-          selectedModel={selectedModel}
-          onSelectModel={onSelectModel}
-        />
+        <ChatInputBox variant="bottom" {...composer} />
       </div>
     </div>
   );

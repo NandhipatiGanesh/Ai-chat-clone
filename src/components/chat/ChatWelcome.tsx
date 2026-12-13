@@ -1,26 +1,9 @@
 "use client";
 
 import React from "react";
-import { ChatInputBox } from "./ChatInputBox";
-import type { ApiModel } from "@/lib/api";
+import { ChatInputBox, type ComposerProps } from "./ChatInputBox";
 
-interface ChatWelcomeProps {
-  inputValue: string;
-  setInputValue: (value: string) => void;
-  onSend: (overrideText?: string) => void;
-  models: ApiModel[];
-  selectedModel: string;
-  onSelectModel: (model: string) => void;
-}
-
-export function ChatWelcome({
-  inputValue,
-  setInputValue,
-  onSend,
-  models,
-  selectedModel,
-  onSelectModel,
-}: ChatWelcomeProps) {
+export function ChatWelcome({ composer }: { composer: ComposerProps }) {
   return (
     <div className="bg-background-50 flex h-[calc(100%-1.5rem)] items-center justify-center p-4 lg:p-10 m-3 rounded-xl">
       <div className="mx-auto w-full max-w-3xl">
@@ -29,20 +12,12 @@ export function ChatWelcome({
             Hey, How Can I Assist?
           </h1>
           <p className="text-text-100 text-sm leading-5">
-            AI Chat is our smartest and fastest chatbot — built to give you
-            accurate, helpful answers every time.
+            Chat with Fallen on your own models. Search the web, ask about
+            images, or get help with code.
           </p>
         </div>
 
-        <ChatInputBox
-          variant="centered"
-          inputValue={inputValue}
-          setInputValue={setInputValue}
-          onSend={onSend}
-          models={models}
-          selectedModel={selectedModel}
-          onSelectModel={onSelectModel}
-        />
+        <ChatInputBox variant="centered" {...composer} />
       </div>
     </div>
   );

@@ -53,3 +53,85 @@ export function optionalModel(value: unknown): string | undefined {
   }
   return value;
 }
+
+// ---- images ---------------------------------------------------------------------
+
+export const IMAGE_LIMITS = {
+  count: 4,
+  /** Per image, after the browser has resized it. */
+  bytes: 2_500_000,
+} as const;
+
+/** A whole message body with 4 images fits in this (base64 adds ~33%). */
+export const MESSAGE_BODY_BYTES = 14_000_000;
+
+export type ImageMime = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+
+export interface UploadedImage {
+  mime: ImageMime;
+  data: Buffer;
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** What the first bytes say the file really is (never trust the file name). */
+function sniffImage(data: Buffer): ImageMime | null {
+  if (data.length < 12) return null;
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return "image/png";
+  }
+  if (data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  if (data.toString("ascii", 0, 6) === "GIF87a" || data.toString("ascii", 0, 6) === "GIF89a") {
+    return "image/gif";
+  }
+  return null;
+}
+
+/**
+ * Images in a message body: a list of base64 strings (optionally as
+ * "data:image/...;base64,..." URLs). Each must really be a JPEG, PNG,
+ * WebP or GIF (checked from its bytes) and within the size limit.
+ */
+export function optionalImages(value: unknown): UploadedImage[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new HttpError(400, "images must be a list");
+  if (value.length > IMAGE_LIMITS.count) {
+    throw new HttpError(400, `You can attach up to ${IMAGE_LIMITS.count} images`);
+  }
+  return value.map((item, i) => {
+    if (typeof item !== "string") throw new HttpError(400, `Image ${i + 1} is not valid`);
+    const b64 = item.replace(/^data:image\/[a-z+]+;base64,/i, "");
+    if (!BASE64.test(b64)) throw new HttpError(400, `Image ${i + 1} is not valid`);
+    const data = Buffer.from(b64, "base64");
+    if (data.length > IMAGE_LIMITS.bytes) {
+      throw new HttpError(400, `Image ${i + 1} is too large`);
+    }
+    const mime = sniffImage(data);
+    if (!mime) throw new HttpError(400, `Image ${i + 1} must be a JPEG, PNG, WebP or GIF`);
+    return { mime, data };
+  });
+}
+
+// ---- modes ----------------------------------------------------------------------
+
+/** How a message is answered: plain chat, with a web search, or as a coding helper. */
+export const MODES = ["chat", "web", "news", "code"] as const;
+export type ChatMode = (typeof MODES)[number];
+
+export function optionalMode(value: unknown): ChatMode {
+  if (value === undefined || value === null || value === "") return "chat";
+  if (typeof value !== "string" || !(MODES as readonly string[]).includes(value)) {
+    throw new HttpError(400, "mode must be one of: " + MODES.join(", "));
+  }
+  return value as ChatMode;
+}
+
+/** Message text; may be empty only when images are attached. */
+export function messageText(value: unknown, hasImages: boolean): string {
+  if (hasImages && (value === undefined || value === null || value === "")) return "";
+  if (hasImages && typeof value === "string" && !value.trim()) return "";
+  return requiredText(value, "content", LIMITS.message);
+}

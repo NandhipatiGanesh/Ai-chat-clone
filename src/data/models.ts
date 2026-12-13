@@ -1,112 +1,52 @@
+import type { ChatMode } from "@/lib/api";
+
 export type ModelProvider = "gpt" | "claude" | "gemini" | "ollama";
 
-export interface AiModelOption {
-  id: string;
+/** Ways to send a message, chosen from the Tools menu. */
+export interface ChatModeOption {
+  mode: Exclude<ChatMode, "chat">;
   label: string;
-  shortLabel: string;
-  value: string;
-  provider: ModelProvider;
+  hint: string;
+  placeholder: string;
+  iconKey: "web" | "news" | "code";
 }
 
-export interface ChatToolOption {
-  id: string;
-  label: string;
-  value: string;
-  iconKey: "search" | "academic" | "news" | "dev";
-}
-
-export interface QuickActionOption {
-  id: number;
-  label: string;
-  iconKey: "deep-search" | "create-images" | "latest-news" | "generate-video";
-}
-
-export const AI_MODELS: AiModelOption[] = [
+export const CHAT_MODES: ChatModeOption[] = [
   {
-    id: "gpt-4o",
-    label: "Gpt 4o",
-    shortLabel: "4o",
-    value: "GPT-4o",
-    provider: "gpt",
+    mode: "web",
+    label: "Web search",
+    hint: "Search the internet, then answer with sources",
+    placeholder: "Search the web for…",
+    iconKey: "web",
   },
   {
-    id: "gpt-4o-mini",
-    label: "4o Mini",
-    shortLabel: "4o Mini",
-    value: "GPT-4o-mini",
-    provider: "gpt",
-  },
-  {
-    id: "claude-3-5-sonnet",
-    label: "Claude 3.5",
-    shortLabel: "Claude 3.5",
-    value: "Claude-3.5-sonnet",
-    provider: "claude",
-  },
-  {
-    id: "gemini-1-5-pro",
-    label: "Gemini Pro",
-    shortLabel: "Gemini Pro",
-    value: "Gemini-1-5-pro",
-    provider: "gemini",
-  },
-  {
-    id: "gemini-1-5-flash",
-    label: "Gemini Flash",
-    shortLabel: "Gemini Flash",
-    value: "Gemini-1-5-flash",
-    provider: "gemini",
-  },
-];
-
-export const DEFAULT_MODEL_VALUE = "Claude-3.5-sonnet";
-
-export const CHAT_TOOLS: ChatToolOption[] = [
-  {
-    id: "search",
-    label: "Web Search",
-    value: "web_search",
-    iconKey: "search",
-  },
-  {
-    id: "academic",
-    label: "Academic",
-    value: "academic",
-    iconKey: "academic",
-  },
-  {
-    id: "news",
-    label: "News",
-    value: "news",
+    mode: "news",
+    label: "Latest news",
+    hint: "Recent news on a topic, with dates and sources",
+    placeholder: "Latest news about…",
     iconKey: "news",
   },
   {
-    id: "dev",
-    label: "Developer",
-    value: "developer",
-    iconKey: "dev",
+    mode: "code",
+    label: "Code helper",
+    hint: "Explain, write, review or fix code",
+    placeholder: "Paste code or describe what you need…",
+    iconKey: "code",
   },
 ];
 
-export const QUICK_ACTIONS: QuickActionOption[] = [
-  {
-    id: 1,
-    label: "Deep Search",
-    iconKey: "deep-search",
-  },
-  {
-    id: 2,
-    label: "Create Images",
-    iconKey: "create-images",
-  },
-  {
-    id: 3,
-    label: "Latest News",
-    iconKey: "latest-news",
-  },
-  {
-    id: 4,
-    label: "Generate Video",
-    iconKey: "generate-video",
-  },
+/** Shortcut buttons under the message box on the start screen. */
+export interface QuickAction {
+  id: string;
+  label: string;
+  iconKey: "web" | "news" | "code" | "image";
+  /** Turn on a mode, or open the image picker. */
+  action: { mode: Exclude<ChatMode, "chat"> } | { pickImage: true };
+}
+
+export const QUICK_ACTIONS: QuickAction[] = [
+  { id: "web", label: "Search the web", iconKey: "web", action: { mode: "web" } },
+  { id: "image", label: "Ask about an image", iconKey: "image", action: { pickImage: true } },
+  { id: "code", label: "Help with code", iconKey: "code", action: { mode: "code" } },
+  { id: "news", label: "Latest news", iconKey: "news", action: { mode: "news" } },
 ];

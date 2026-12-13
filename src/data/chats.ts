@@ -1,3 +1,5 @@
+import type { ApiImage, ApiSource, ChatMode } from "@/lib/api";
+
 export type MessageAction =
   | "copy"
   | "edit"
@@ -17,6 +19,14 @@ export interface ChatMessageItem {
   streaming?: boolean;
   /** Reveal the text with a typing effect (new replies only). */
   animate?: boolean;
+  /** Images attached to a user message. */
+  images?: ApiImage[];
+  /** How a user message was sent (web search, code...). */
+  mode?: ChatMode;
+  /** Web pages an AI reply used. */
+  sources?: ApiSource[];
+  /** What the AI is doing before it writes (e.g. "Searching the web…"). */
+  status?: string;
 }
 
 export interface ChatConversation {

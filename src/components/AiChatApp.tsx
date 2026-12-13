@@ -16,8 +16,14 @@ import {
   type ApiMessage,
   type ApiModel,
   type ApiProject,
+  type ApiSource,
+  type ChatMode,
   type StreamEvent,
 } from "@/lib/api";
+import { describeModel } from "@/data/modelInfo";
+import { MAX_ATTACHMENTS, prepareImage, type Attachment } from "@/lib/images";
+import type { ComposerProps } from "@/components/chat/ChatInputBox";
+import type { ThinkingInfo } from "@/components/chat/ChatThread";
 
 const MODEL_STORAGE_KEY = "aichat_selected_model";
 import { ChatThread } from "@/components/chat/ChatThread";
@@ -72,6 +78,9 @@ export function AiChatApp() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [isThinking, setIsThinking] = useState(false);
+  const [thinking, setThinking] = useState<ThinkingInfo>({});
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [mode, setMode] = useState<ChatMode>("chat");
   const [isGenerating, setIsGenerating] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -207,6 +216,8 @@ export function AiChatApp() {
   ) => {
     let replyId: number | null = null;
     let model: string | undefined;
+    let sources: ApiSource[] | undefined;
+    setThinking({});
 
     const upsertReply = (
       fn: (existing: ChatMessageItem | undefined) => ChatMessageItem
@@ -224,7 +235,14 @@ export function AiChatApp() {
         if (event.type === "start") {
           replyId = event.reply_id;
           model = event.model;
+          setThinking({ model: event.model });
+          if (event.notice) setToastMessage(event.notice);
           onStart?.(event);
+        } else if (event.type === "status") {
+          setThinking((t) => ({ ...t, status: event.text }));
+        } else if (event.type === "sources") {
+          sources = event.sources;
+          setThinking((t) => ({ ...t, sources: event.sources }));
         } else if (event.type === "delta" && replyId !== null) {
           setIsThinking(false);
           const id = replyId;
@@ -232,7 +250,7 @@ export function AiChatApp() {
             m
               ? { ...m, content: m.content + event.content }
               : {
-                  ...toMessage({ id, role: "assistant", content: event.content, model }),
+                  ...toMessage({ id, role: "assistant", content: event.content, model, sources }),
                   streaming: true,
                   animate: true,
                 }
@@ -254,19 +272,59 @@ export function AiChatApp() {
         }));
       }
       throw err;
+    } finally {
+      setThinking({});
     }
   };
 
-  const handleSend = async (overrideText?: string) => {
-    const text =
-      typeof overrideText === "string" ? overrideText : inputValue;
-    if (!text.trim()) {
+  // ---- composer: images and modes -----------------------------------------
+
+  const handleAddFiles = async (files: File[]) => {
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (room <= 0) {
+      setToastMessage(`You can attach up to ${MAX_ATTACHMENTS} images.`);
+      return;
+    }
+    if (files.length > room) {
+      setToastMessage(`Only ${room} more image${room === 1 ? "" : "s"} can be attached.`);
+    }
+    for (const file of files.slice(0, room)) {
+      try {
+        const prepared = await prepareImage(file);
+        setAttachments((prev) =>
+          prev.length < MAX_ATTACHMENTS ? [...prev, prepared] : prev
+        );
+      } catch (err) {
+        notifyError(err);
+      }
+    }
+  };
+
+  /** Code mode switches to an installed coding model, if there is one. */
+  const handleModeChange = (next: ChatMode) => {
+    setMode(next);
+    if (next !== "code") return;
+    const current = models.find((m) => m.id === selectedModel);
+    if (current && describeModel(current.id, current.capabilities).skills.includes("code")) return;
+    const coder = models.find((m) => describeModel(m.id, m.capabilities).skills.includes("code"));
+    if (coder) {
+      setSelectedModel(coder.id);
+      setToastMessage(`Switched to ${describeModel(coder.id).label} for code.`);
+    }
+  };
+
+  const handleSend = async () => {
+    const text = inputValue.trim();
+    const images = attachments;
+    const sendMode = mode;
+    if (!text && !images.length) {
       setToastMessage("Please enter a meaningful message.");
       return;
     }
     if (isGenerating) return;
 
     setInputValue("");
+    setAttachments([]);
     setIsGenerating(true);
     setIsThinking(true);
 
@@ -275,7 +333,8 @@ export function AiChatApp() {
     try {
       chatId = activeChatId;
       if (!chatId) {
-        const title = text.slice(0, 40) + (text.length > 40 ? "..." : "");
+        const base = text || (images.length > 1 ? "Images" : "Image");
+        const title = base.slice(0, 40) + (base.length > 40 ? "..." : "");
         const created = toChat(await api.createChat(title));
         created.messagesLoaded = true;
         setChats((prev) => [created, ...prev]);
@@ -289,18 +348,33 @@ export function AiChatApp() {
         type: "user",
         content: text,
         actions: ["copy", "edit"],
+        images: images.map((a) => ({ id: a.id, url: a.dataUrl })),
+        mode: sendMode === "chat" ? undefined : sendMode,
       };
       updateChat(id, (c) => touch({ ...c, messages: [...c.messages, pending] }));
 
       await streamReply(
         id,
-        (onEvent) => api.sendMessage(id, text, selectedModel || undefined, onEvent),
+        (onEvent) =>
+          api.sendMessage(
+            id,
+            {
+              content: text,
+              model: selectedModel || undefined,
+              mode: sendMode,
+              images: images.map((a) => a.dataUrl),
+            },
+            onEvent
+          ),
         (start) => {
           const saved = start.user_message;
           if (saved) {
+            // Keep showing the local previews; the server copies load after a reload.
             updateChat(id, (c) => ({
               ...c,
-              messages: c.messages.map((m) => (m.id === tempId ? toMessage(saved) : m)),
+              messages: c.messages.map((m) =>
+                m.id === tempId ? { ...toMessage(saved), images: m.images } : m
+              ),
             }));
           }
         }
@@ -314,6 +388,7 @@ export function AiChatApp() {
         }));
       }
       setInputValue(text);
+      setAttachments(images);
       notifyError(err);
     } finally {
       setIsThinking(false);
@@ -479,6 +554,21 @@ export function AiChatApp() {
 
   const findProject = (id: string) => apiProjects.find((p) => p.id === id);
 
+  const composer: ComposerProps = {
+    inputValue,
+    setInputValue,
+    onSend: handleSend,
+    models,
+    selectedModel,
+    onSelectModel: setSelectedModel,
+    attachments,
+    onAddFiles: (files) => void handleAddFiles(files),
+    onRemoveAttachment: (id) => setAttachments((prev) => prev.filter((a) => a.id !== id)),
+    mode,
+    onModeChange: handleModeChange,
+    isBusy: isGenerating,
+  };
+
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar
@@ -530,13 +620,9 @@ export function AiChatApp() {
               onMoveChat={(projectId) =>
                 handleMoveChat(activeChat.id, projectId)
               }
-              inputValue={inputValue}
-              setInputValue={setInputValue}
-              onSend={handleSend}
-              models={models}
-              selectedModel={selectedModel}
-              onSelectModel={setSelectedModel}
+              composer={composer}
               isThinking={isThinking}
+              thinking={thinking}
               onDeleteChat={() =>
                 setDeleteChatTarget({
                   id: activeChat.id,
@@ -557,12 +643,7 @@ export function AiChatApp() {
           ) : (
             <ChatWelcome
               key="prompt-box"
-              inputValue={inputValue}
-              setInputValue={setInputValue}
-              onSend={handleSend}
-              models={models}
-              selectedModel={selectedModel}
-              onSelectModel={setSelectedModel}
+              composer={composer}
             />
           )}
 

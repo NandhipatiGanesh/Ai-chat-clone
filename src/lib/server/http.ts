@@ -18,9 +18,12 @@ const MAX_BODY_BYTES = 200_000;
  * Parse a JSON request body. It must be a JSON object (an empty body counts
  * as {}); anything else, or a body over 200 KB, is rejected.
  */
-export async function readJson(req: Request): Promise<Record<string, unknown>> {
+export async function readJson(
+  req: Request,
+  maxBytes = MAX_BODY_BYTES
+): Promise<Record<string, unknown>> {
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Request body is too large");
+  if (text.length > maxBytes) throw new HttpError(413, "Request body is too large");
   if (!text) return {};
   let body: unknown;
   try {

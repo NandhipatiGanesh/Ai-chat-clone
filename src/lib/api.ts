@@ -46,12 +46,34 @@ export interface ApiMessage {
   content: string;
   /** Model that wrote an assistant message. */
   model?: string;
+  /** Images attached to a user message. */
+  images?: ApiImage[];
+  /** Web pages a reply was based on (web search). */
+  sources?: ApiSource[];
+  /** How a user message was sent, when not plain chat. */
+  mode?: ChatMode;
 }
+
+export interface ApiImage {
+  id: string;
+  /** Address to load the image from (or a data: URL while it's uploading). */
+  url: string;
+}
+
+export interface ApiSource {
+  title: string;
+  url: string;
+}
+
+/** How a message is answered. */
+export type ChatMode = "chat" | "web" | "news" | "code";
 
 export interface ApiModel {
   id: string;
   name: string;
   parameter_size?: string;
+  /** From Ollama, e.g. ["completion", "vision", "tools", "thinking"]. */
+  capabilities: string[];
 }
 
 export interface ApiMemory {
@@ -117,7 +139,16 @@ const json = (body: unknown) => JSON.stringify(body);
 
 /** Events streamed by the send-message and regenerate endpoints. */
 export type StreamEvent =
-  | { type: "start"; user_message?: ApiMessage; reply_id: number; model: string }
+  | {
+      type: "start";
+      user_message?: ApiMessage;
+      reply_id: number;
+      model: string;
+      /** Set when the server switched models, e.g. to read an image. */
+      notice?: string;
+    }
+  | { type: "status"; text: string }
+  | { type: "sources"; sources: ApiSource[]; query: string }
   | { type: "delta"; content: string }
   | { type: "done"; reply: ApiMessage }
   | { type: "error"; detail: string };
@@ -166,12 +197,20 @@ async function requestStream(
 
 export function toMessage(m: ApiMessage): ChatMessageItem {
   return m.role === "user"
-    ? { id: m.id, type: "user", content: m.content, actions: ["copy", "edit"] }
+    ? {
+        id: m.id,
+        type: "user",
+        content: m.content,
+        actions: ["copy", "edit"],
+        images: m.images,
+        mode: m.mode,
+      }
     : {
         id: m.id,
         type: "ai",
         content: m.content,
         model: m.model,
+        sources: m.sources,
         actions: ["copy", "regenerate", "thumbs_up", "thumbs_down", "more"],
       };
 }
@@ -230,16 +269,19 @@ export const api = {
     request<void>(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** Send a message; the reply streams in through `onEvent`. */
+  /**
+   * Send a message; the reply streams in through `onEvent`.
+   * `images` are data: URLs (already resized in the browser).
+   */
   sendMessage: (
     chatId: string,
-    content: string,
-    model: string | undefined,
+    message: { content: string; model?: string; mode?: ChatMode; images?: string[] },
     onEvent: (event: StreamEvent) => void,
     signal?: AbortSignal
   ) =>
     requestStream(
       `/chats/${encodeURIComponent(chatId)}/messages`,
-      { content, model },
+      message,
       onEvent,
       signal
     ),

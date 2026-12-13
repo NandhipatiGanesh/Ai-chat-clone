@@ -57,7 +57,23 @@ await sql`
     source_chat_id  uuid REFERENCES chats(id) ON DELETE SET NULL,
     created_at      timestamptz NOT NULL DEFAULT now()
   )`;
-console.log("Tables ready: projects, chats, messages, memories.");
+// Web search: the sources a reply used, as [{title, url}].
+// mode: how the user's message was sent ("chat", "web", "news" or "code").
+await sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS sources jsonb`;
+await sql`ALTER TABLE messages ADD COLUMN IF NOT EXISTS mode text`;
+
+// Images attached to a user message. Checked on upload (type and size).
+await sql`
+  CREATE TABLE IF NOT EXISTS attachments (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    message_id  integer NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    mime        text NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')),
+    data        bytea NOT NULL CHECK (octet_length(data) <= 3000000),
+    position    smallint NOT NULL DEFAULT 0,
+    created_at  timestamptz NOT NULL DEFAULT now()
+  )`;
+await sql`CREATE INDEX IF NOT EXISTS attachments_message_id_idx ON attachments (message_id, position)`;
+console.log("Tables ready: projects, chats, messages, memories, attachments.");
 
 // ---- import the old JSON file ---------------------------------------------
 const file = path.join(process.cwd(), "data", "db.json");

@@ -1,14 +1,14 @@
 // POST /api/chats/:id/regenerate {model?}
-//   Asks Ollama again for the last reply and streams it like
+//   Asks again for the last reply and streams it like
 //   POST /api/chats/:id/messages (without user_message in the start event).
+//   Reuses how the last message was sent (web search, code mode) and its images.
 //   The old reply is replaced only when the new one is complete.
-//   Uses the same history window, memories and summary as sending a message.
 import { after } from "next/server";
 import type { ApiMessage } from "@/lib/api";
-import { buildSystemPrompt, splitHistory } from "@/lib/server/context";
+import { splitHistory } from "@/lib/server/context";
 import { HttpError, handle, ndjsonStream, notFound, readJson } from "@/lib/server/http";
-import { ollamaReplyStream, pickModel } from "@/lib/server/ollama";
 import { afterReply } from "@/lib/server/memory";
+import { chooseModel, historyFor, streamAnswer } from "@/lib/server/reply";
 import {
   getChat,
   getChatSummary,
@@ -16,7 +16,7 @@ import {
   replaceLastReply,
   reserveMessageIds,
 } from "@/lib/server/store";
-import { optionalModel, uuidParam } from "@/lib/server/validate";
+import { optionalMode, optionalModel, uuidParam } from "@/lib/server/validate";
 
 export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/regenerate">) {
   return handle(async () => {
@@ -31,18 +31,15 @@ export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/regenerate
     ]);
     if (!chat) throw notFound("chat");
     const lastReply = chat.messages.findLastIndex((m) => m.role === "assistant");
-    const history = lastReply === -1 ? chat.messages : chat.messages.slice(0, lastReply);
-    if (!history.length) throw new HttpError(400, "nothing to regenerate");
+    const messages = lastReply === -1 ? chat.messages : chat.messages.slice(0, lastReply);
+    const question = messages[messages.length - 1];
+    if (!question || question.role !== "user") throw new HttpError(400, "nothing to regenerate");
 
-    const model = await pickModel(requested);
+    const mode = optionalMode(question.mode);
+    const { model, canSee, notice } = await chooseModel(requested, !!question.images?.length);
     const [replyId] = await reserveMessageIds(1);
-    const { recent } = splitHistory(history);
-    const pieces = await ollamaReplyStream(
-      model,
-      buildSystemPrompt(memories, chatSummary.summary),
-      recent,
-      req.signal
-    );
+    const { recent } = splitHistory(messages);
+    const history = await historyFor(recent, canSee);
 
     let saved = false;
     after(async () => {
@@ -50,13 +47,23 @@ export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/regenerate
     });
 
     return ndjsonStream(async (send) => {
-      send({ type: "start", reply_id: replyId, model });
-      let answer = "";
-      for await (const piece of pieces) {
-        answer += piece;
-        send({ type: "delta", content: piece });
-      }
-      const reply: ApiMessage = { id: replyId, role: "assistant", content: answer, model };
+      send({ type: "start", reply_id: replyId, model, ...(notice ? { notice } : {}) });
+      const answer = await streamAnswer({
+        send,
+        model,
+        mode,
+        memories,
+        summary: chatSummary.summary,
+        history,
+        signal: req.signal,
+      });
+      const reply: ApiMessage = {
+        id: replyId,
+        role: "assistant",
+        content: answer.content,
+        model,
+        ...(answer.sources.length ? { sources: answer.sources } : {}),
+      };
       await replaceLastReply(chatId, reply);
       saved = true;
       send({ type: "done", reply });

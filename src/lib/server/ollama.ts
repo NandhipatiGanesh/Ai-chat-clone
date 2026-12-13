@@ -14,28 +14,50 @@ async function ollamaFetch(pathname: string, init?: RequestInit) {
   }
 }
 
-/** Installed models (same list as `ollama list`). */
+// Capabilities never change for an installed model, so ask Ollama once.
+// Keyed by name + digest so a re-pulled model is looked up again.
+const capabilityCache = new Map<string, string[]>();
+
+async function modelCapabilities(name: string, digest: string): Promise<string[]> {
+  const key = `${name}@${digest}`;
+  const cached = capabilityCache.get(key);
+  if (cached) return cached;
+  try {
+    const res = await ollamaFetch("/api/show", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: name }),
+    });
+    if (!res.ok) return [];
+    const { capabilities = [] } = (await res.json()) as { capabilities?: string[] };
+    capabilityCache.set(key, capabilities);
+    return capabilities;
+  } catch {
+    return [];
+  }
+}
+
+/** Installed models (same list as `ollama list`), with what each can do. */
 export async function listModels(): Promise<ApiModel[]> {
   const res = await ollamaFetch("/api/tags");
   if (!res.ok) throw new HttpError(502, `Ollama returned ${res.status}`);
   const { models = [] } = (await res.json()) as {
-    models?: { name: string; details?: { parameter_size?: string } }[];
+    models?: { name: string; digest?: string; details?: { parameter_size?: string } }[];
   };
-  return models.map((m) => ({
-    id: m.name,
-    name: m.name,
-    parameter_size: m.details?.parameter_size,
-  }));
+  return Promise.all(
+    models.map(async (m) => ({
+      id: m.name,
+      name: m.name,
+      parameter_size: m.details?.parameter_size,
+      capabilities: await modelCapabilities(m.name, m.digest ?? ""),
+    }))
+  );
 }
 
-/** The requested model, or the first installed one. */
-export async function pickModel(requested?: string): Promise<string> {
-  if (requested) return requested;
+/** Ollama's capability list for one installed model ([] if unknown). */
+export async function capabilitiesOf(model: string): Promise<string[]> {
   const models = await listModels();
-  if (!models.length) {
-    throw new HttpError(502, "No Ollama models installed. Run: ollama pull <model>");
-  }
-  return models[0].id;
+  return models.find((m) => m.id === model)?.capabilities ?? [];
 }
 
 /** The assistant's name and personality, sent to every model. */
@@ -52,8 +74,13 @@ export const SYSTEM_PROMPT = [
   "Do not use Markdown for very short replies such as greetings.",
 ].join("\n");
 
-export type History = Pick<ApiMessage, "role" | "content">[];
-type OllamaMessage = { role: "system" | "user" | "assistant"; content: string };
+/** Messages sent to the model; `images` are base64 (vision models only). */
+export type History = (Pick<ApiMessage, "role" | "content"> & { images?: string[] })[];
+type OllamaMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+  images?: string[];
+};
 
 const NEWLINE = "\n";
 
@@ -119,7 +146,11 @@ export async function ollamaReplyStream(
 ): Promise<AsyncGenerator<string>> {
   const messages: OllamaMessage[] = [
     { role: "system", content: systemPrompt },
-    ...history.map((m) => ({ role: m.role, content: m.content })),
+    ...history.map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(m.images?.length ? { images: m.images } : {}),
+    })),
   ];
   const res = await ollamaFetch("/api/chat", {
     method: "POST",

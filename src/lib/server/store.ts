@@ -6,9 +6,12 @@
 //
 // Tables are created by `npm run db:setup` (scripts/db-setup.mjs).
 import "server-only";
+import dns from "node:dns";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import type { ApiChat, ApiMessage, ApiProject } from "@/lib/api";
+import { randomUUID } from "node:crypto";
+import type { ApiChat, ApiImage, ApiMessage, ApiProject, ApiSource } from "@/lib/api";
 import { HttpError } from "./http";
+import type { ChatMode, UploadedImage } from "./validate";
 
 let client: NeonQueryFunction<false, false> | null = null;
 
@@ -18,6 +21,9 @@ function db() {
     if (!url) {
       throw new HttpError(500, "Database is not configured (DATABASE_URL missing in .env.local)");
     }
+    // Some networks can't reach Neon over IPv6; each request would wait for
+    // that to time out before trying IPv4. Prefer IPv4 to keep queries fast.
+    dns.setDefaultResultOrder("ipv4first");
     client = neon(url);
   }
   return client;
@@ -50,7 +56,17 @@ type ChatRow = {
   pinned: boolean;
   updated_at: string;
 };
-type MessageRow = { id: number; role: "user" | "assistant"; content: string; model: string | null };
+type MessageRow = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  model: string | null;
+  sources?: ApiSource[] | null;
+  mode?: string | null;
+};
+
+/** Where the browser loads an attachment from (GET /api/attachments/:id). */
+export const attachmentUrl = (id: string) => `/api/attachments/${id}`;
 
 const toChat = (r: ChatRow): ApiChat => ({
   id: r.id,
@@ -64,6 +80,8 @@ const toMessage = (r: MessageRow): ApiMessage => ({
   role: r.role,
   content: r.content,
   ...(r.model ? { model: r.model } : {}),
+  ...(r.sources?.length ? { sources: r.sources } : {}),
+  ...(r.mode && r.mode !== "chat" ? { mode: r.mode as ChatMode } : {}),
 });
 
 // ---- projects ---------------------------------------------------------------
@@ -111,13 +129,31 @@ export function listChats(): Promise<ApiChat[]> {
 /** A chat with all its messages, or null. */
 export function getChat(id: string): Promise<(ApiChat & { messages: ApiMessage[] }) | null> {
   return run(async () => {
-    const [chats, messages] = await db().transaction([
+    const [chats, messages, files] = await db().transaction([
       db()`SELECT id, title, project_id, pinned, updated_at FROM chats WHERE id = ${id}`,
-      db()`SELECT id, role, content, model FROM messages WHERE chat_id = ${id} ORDER BY id`,
+      db()`SELECT id, role, content, model, sources, mode
+           FROM messages WHERE chat_id = ${id} ORDER BY id`,
+      // Only ids here; the image bytes are loaded separately when needed.
+      db()`SELECT a.id, a.message_id FROM attachments a
+           JOIN messages m ON m.id = a.message_id
+           WHERE m.chat_id = ${id} ORDER BY a.message_id, a.position`,
     ]);
     const chat = (chats as ChatRow[])[0];
     if (!chat) return null;
-    return { ...toChat(chat), messages: (messages as MessageRow[]).map(toMessage) };
+    const images = new Map<number, ApiImage[]>();
+    for (const f of files as { id: string; message_id: number }[]) {
+      const list = images.get(f.message_id) ?? [];
+      list.push({ id: f.id, url: attachmentUrl(f.id) });
+      images.set(f.message_id, list);
+    }
+    return {
+      ...toChat(chat),
+      messages: (messages as MessageRow[]).map((r) => {
+        const m = toMessage(r);
+        const own = images.get(r.id);
+        return own ? { ...m, images: own } : m;
+      }),
+    };
   });
 }
 
@@ -169,19 +205,67 @@ export function reserveMessageIds(count: number): Promise<number[]> {
 }
 
 /** Save a user message and its reply together, and bump the chat's time. */
+/**
+ * Give uploaded images their ids before saving, so the reply stream can
+ * already tell the browser where they will live.
+ */
+export function planAttachments(images: UploadedImage[]): (UploadedImage & ApiImage)[] {
+  return images.map((img) => {
+    const id = randomUUID();
+    return { ...img, id, url: attachmentUrl(id) };
+  });
+}
+
+/** Save the user's message (with its images) and the reply together. */
 export function saveExchange(
   chatId: string,
   user: ApiMessage,
-  reply: ApiMessage
+  reply: ApiMessage,
+  images: (UploadedImage & ApiImage)[] = []
 ): Promise<void> {
   return run(async () => {
     await db().transaction([
-      db()`INSERT INTO messages (id, chat_id, role, content)
-           VALUES (${user.id}, ${chatId}, 'user', ${user.content})`,
-      db()`INSERT INTO messages (id, chat_id, role, content, model)
-           VALUES (${reply.id}, ${chatId}, 'assistant', ${reply.content}, ${reply.model ?? null})`,
+      db()`INSERT INTO messages (id, chat_id, role, content, mode)
+           VALUES (${user.id}, ${chatId}, 'user', ${user.content}, ${user.mode ?? "chat"})`,
+      ...images.map(
+        (img, position) =>
+          db()`INSERT INTO attachments (id, message_id, mime, data, position)
+               VALUES (${img.id}, ${user.id}, ${img.mime},
+                       decode(${img.data.toString("base64")}, 'base64'), ${position})`
+      ),
+      db()`INSERT INTO messages (id, chat_id, role, content, model, sources)
+           VALUES (${reply.id}, ${chatId}, 'assistant', ${reply.content}, ${reply.model ?? null},
+                   ${reply.sources?.length ? JSON.stringify(reply.sources) : null}::jsonb)`,
       db()`UPDATE chats SET updated_at = now() WHERE id = ${chatId}`,
     ]);
+  });
+}
+
+/** Base64 image data for some messages, for sending to a vision model. */
+export function loadImages(messageIds: number[]): Promise<Map<number, string[]>> {
+  return run(async () => {
+    const out = new Map<number, string[]>();
+    if (!messageIds.length) return out;
+    const rows = await db()`
+      SELECT message_id, encode(data, 'base64') AS b64 FROM attachments
+      WHERE message_id = ANY(${messageIds}::int[]) ORDER BY message_id, position`;
+    for (const r of rows as { message_id: number; b64: string }[]) {
+      const list = out.get(r.message_id) ?? [];
+      list.push(r.b64.replace(/\s+/g, ""));
+      out.set(r.message_id, list);
+    }
+    return out;
+  });
+}
+
+/** One attachment's type and bytes, or null if there is none with that id. */
+export function getAttachment(id: string): Promise<{ mime: string; data: Buffer } | null> {
+  return run(async () => {
+    const [row] = await db()`
+      SELECT mime, encode(data, 'base64') AS b64 FROM attachments WHERE id = ${id}`;
+    if (!row) return null;
+    const r = row as { mime: string; b64: string };
+    return { mime: r.mime, data: Buffer.from(r.b64.replace(/\s+/g, ""), "base64") };
   });
 }
 
@@ -193,8 +277,9 @@ export function replaceLastReply(chatId: string, reply: ApiMessage): Promise<voi
              SELECT id FROM messages
              WHERE chat_id = ${chatId} AND role = 'assistant'
              ORDER BY id DESC LIMIT 1)`,
-      db()`INSERT INTO messages (id, chat_id, role, content, model)
-           VALUES (${reply.id}, ${chatId}, 'assistant', ${reply.content}, ${reply.model ?? null})`,
+      db()`INSERT INTO messages (id, chat_id, role, content, model, sources)
+           VALUES (${reply.id}, ${chatId}, 'assistant', ${reply.content}, ${reply.model ?? null},
+                   ${reply.sources?.length ? JSON.stringify(reply.sources) : null}::jsonb)`,
       db()`UPDATE chats SET updated_at = now() WHERE id = ${chatId}`,
     ]);
   });

@@ -44,9 +44,29 @@ export function splitHistory<T extends Pick<ApiMessage, "role" | "content">>(
   return { recent: messages.slice(start), older: messages.slice(0, start) };
 }
 
+/** Extra instructions for code mode. */
+export const CODE_PROMPT = [
+  "You are now helping with code, as a senior software engineer.",
+  "- Read the user's code carefully before answering; refer to it by line or function name.",
+  "- Explain the cause of a bug before giving the fix.",
+  "- Give complete, runnable code in fenced blocks with the language name.",
+  "- When changing existing code, show only the changed parts unless asked for the whole file, and say where they go.",
+  "- Mention edge cases, security problems or performance issues you notice.",
+  "- If something is unclear (language, version, framework), make a sensible assumption and say it.",
+].join("\n");
+
+/** Extra instructions when the user attached images. */
+export const IMAGE_PROMPT =
+  "The user attached one or more images. Look at them carefully and answer about what they actually show. " +
+  "If you can't make something out, say so instead of guessing.";
+
 /** Fallen's instructions plus what it should remember. */
-export function buildSystemPrompt(memories: Memory[], summary: string | null): string {
-  const parts = [SYSTEM_PROMPT];
+export function buildSystemPrompt(
+  memories: Memory[],
+  summary: string | null,
+  extra: string[] = []
+): string {
+  const parts = [SYSTEM_PROMPT, ...extra.filter(Boolean)];
   if (memories.length) {
     parts.push(
       [
