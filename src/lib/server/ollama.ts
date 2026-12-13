@@ -1,16 +1,37 @@
-// Server-only helpers for talking to a local Ollama.
-// Ollama's address defaults to http://localhost:11434; override with OLLAMA_URL.
+// Server-only helpers for talking to Ollama: your own (local) or Ollama Cloud.
+//
+//   OLLAMA_URL      where Ollama is. Default http://localhost:11434 (your PC).
+//                   Use https://ollama.com for Ollama Cloud (e.g. on Vercel).
+//   OLLAMA_API_KEY  needed for Ollama Cloud (and web search). Only sent to
+//                   ollama.com, never to a local Ollama or to the browser.
+//   OLLAMA_MODELS   optional comma-separated list of models to offer, in order,
+//                   e.g. "gemma4:31b,glm-5.3". Needed for the cloud, which has
+//                   many models; on your PC it limits the picker.
 import "server-only";
 import type { ApiMessage, ApiModel } from "@/lib/api";
+import { describeModel } from "@/data/modelInfo";
 import { HttpError } from "./http";
 
-const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
+const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(/\/+$/, "");
+const IS_CLOUD = new URL(OLLAMA_URL).hostname.endsWith("ollama.com");
+const ALLOWED_MODELS = (process.env.OLLAMA_MODELS ?? "")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
 
 async function ollamaFetch(pathname: string, init?: RequestInit) {
+  const key = process.env.OLLAMA_API_KEY;
+  const headers = new Headers(init?.headers);
+  if (IS_CLOUD && key) headers.set("Authorization", `Bearer ${key}`);
   try {
-    return await fetch(`${OLLAMA_URL}${pathname}`, { ...init, cache: "no-store" });
+    return await fetch(`${OLLAMA_URL}${pathname}`, { ...init, headers, cache: "no-store" });
   } catch {
-    throw new HttpError(502, `Can't reach Ollama at ${OLLAMA_URL}. Is it running?`);
+    throw new HttpError(
+      502,
+      IS_CLOUD
+        ? "Can't reach Ollama Cloud right now."
+        : `Can't reach Ollama at ${OLLAMA_URL}. Is it running?`
+    );
   }
 }
 
@@ -37,20 +58,45 @@ async function modelCapabilities(name: string, digest: string): Promise<string[]
   }
 }
 
-/** Installed models (same list as `ollama list`), with what each can do. */
+/** Capabilities from our own catalogue, when Ollama doesn't report them. */
+function knownCapabilities(id: string): string[] {
+  const skills = describeModel(id).skills;
+  return [
+    "completion",
+    ...(skills.includes("vision") ? ["vision"] : []),
+    ...(skills.includes("reasoning") ? ["thinking"] : []),
+    ...(skills.includes("tools") ? ["tools"] : []),
+  ];
+}
+
+type TagModel = { name: string; digest?: string; details?: { parameter_size?: string } };
+
+/** Models to offer (same list as `ollama list`, or OLLAMA_MODELS), with what each can do. */
 export async function listModels(): Promise<ApiModel[]> {
-  const res = await ollamaFetch("/api/tags");
-  if (!res.ok) throw new HttpError(502, `Ollama returned ${res.status}`);
-  const { models = [] } = (await res.json()) as {
-    models?: { name: string; digest?: string; details?: { parameter_size?: string } }[];
-  };
+  let models: TagModel[] = [];
+  try {
+    const res = await ollamaFetch("/api/tags");
+    if (!res.ok) throw new HttpError(502, `Ollama returned ${res.status}`);
+    models = ((await res.json()) as { models?: TagModel[] }).models ?? [];
+  } catch (err) {
+    // The cloud's list isn't needed when OLLAMA_MODELS names the models.
+    if (!(IS_CLOUD && ALLOWED_MODELS.length)) throw err;
+  }
+  if (ALLOWED_MODELS.length) {
+    models = ALLOWED_MODELS.map(
+      (id) => models.find((m) => m.name === id) ?? { name: id }
+    );
+  }
   return Promise.all(
-    models.map(async (m) => ({
-      id: m.name,
-      name: m.name,
-      parameter_size: m.details?.parameter_size,
-      capabilities: await modelCapabilities(m.name, m.digest ?? ""),
-    }))
+    models.map(async (m) => {
+      const reported = await modelCapabilities(m.name, m.digest ?? "");
+      return {
+        id: m.name,
+        name: m.name,
+        parameter_size: m.details?.parameter_size,
+        capabilities: reported.length ? reported : knownCapabilities(m.name),
+      };
+    })
   );
 }
 
@@ -116,7 +162,8 @@ async function checkOk(res: Response) {
 /**
  * One complete (non-streamed) answer. Used for background jobs such as
  * summarising a chat or picking memories. `format` is an optional JSON
- * schema the answer must follow.
+ * schema the answer must follow (local Ollama only: cloud models don't
+ * support it, so use ollamaJson to read the answer either way).
  */
 export async function ollamaComplete(
   model: string,
@@ -126,11 +173,34 @@ export async function ollamaComplete(
   const res = await ollamaFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: chatBody(model, messages, false, format),
+    body: chatBody(model, messages, false, IS_CLOUD ? undefined : format),
   });
   await checkOk(res);
   const data = (await res.json()) as { message?: { content?: string } };
   return data.message?.content ?? "";
+}
+
+/**
+ * Ask for a JSON answer and parse it. Works with models that wrap the JSON
+ * in text or a code block. Returns null if no JSON object can be read.
+ */
+export async function ollamaJson(
+  model: string,
+  messages: OllamaMessage[],
+  schema: object
+): Promise<Record<string, unknown> | null> {
+  const answer = await ollamaComplete(model, messages, schema);
+  const start = answer.indexOf("{");
+  const end = answer.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    const value: unknown = JSON.parse(answer.slice(start, end + 1));
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

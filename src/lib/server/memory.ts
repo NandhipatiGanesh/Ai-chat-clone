@@ -5,7 +5,7 @@
 //   rememberFacts      - saves new facts the user shared about themselves
 import "server-only";
 import { splitHistory } from "./context";
-import { ollamaComplete } from "./ollama";
+import { ollamaJson } from "./ollama";
 import {
   MAX_MEMORIES,
   addMemory,
@@ -48,7 +48,7 @@ export async function updateChatSummary(chatId: string, model: string): Promise<
     })
     .join("\n\n");
 
-  const answer = await ollamaComplete(
+  const answer = await ollamaJson(
     model,
     [
       {
@@ -73,13 +73,8 @@ export async function updateChatSummary(chatId: string, model: string): Promise<
     SUMMARY_SCHEMA
   );
 
-  let text = "";
-  try {
-    text = String((JSON.parse(answer) as { summary?: unknown }).summary ?? "");
-  } catch {
-    return; // not valid JSON; try again after the next reply
-  }
-  text = text.trim().slice(0, MAX_SUMMARY_CHARS);
+  if (!answer || typeof answer.summary !== "string") return; // try again after the next reply
+  const text = answer.summary.trim().slice(0, MAX_SUMMARY_CHARS);
   // A summary this short lost the content; keep the old one and retry later.
   if (text.length < 20) return;
   await setChatSummary(chatId, text, pending[pending.length - 1].id);
@@ -109,7 +104,7 @@ export async function rememberFacts(
   const existing = await listMemories();
   if (existing.length >= MAX_MEMORIES) return;
 
-  const answer = await ollamaComplete(
+  const answer = await ollamaJson(
     model,
     [
       {
@@ -132,13 +127,8 @@ export async function rememberFacts(
     MEMORY_SCHEMA
   );
 
-  let facts: unknown;
-  try {
-    facts = (JSON.parse(answer) as { memories?: unknown }).memories;
-  } catch {
-    return; // model didn't return valid JSON; skip this time
-  }
-  if (!Array.isArray(facts)) return;
+  const facts = answer?.memories;
+  if (!Array.isArray(facts)) return; // no valid JSON this time; skip
 
   const known = new Set(existing.map((m) => normalise(m.content)));
   let room = MAX_MEMORIES - existing.length;

@@ -741,8 +741,14 @@ export function AiChatApp() {
         description="Are you sure you want to sign out of your account on this device?"
         confirmLabel="Sign out"
         tone="primary"
-        onConfirm={() => {
-          setToastMessage("Signed out.");
+        onConfirm={async () => {
+          try {
+            await api.logout();
+          } finally {
+            // Full page load so no chat data stays in memory after signing out.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/login");
+          }
         }}
       />
 

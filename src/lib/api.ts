@@ -108,6 +108,13 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Can't reach the API server.");
   }
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+    // Session ended (or never started): go to the login page, then come back.
+    // A full page load (not client navigation) so no chat data stays in memory.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/login");
+    throw new ApiError("Please sign in", 401);
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -117,7 +124,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
       // body was not JSON
     }
     throw new ApiError(
-      res.status === 502 && detail
+      (res.status === 502 || res.status === 503) && detail
         ? detail
         : res.status >= 500
           ? "Can't reach the API server."
@@ -230,6 +237,13 @@ export function toChat(c: ApiChat): ChatConversation {
 // ---- endpoints -----------------------------------------------------------
 
 export const api = {
+  /** Sign in with the app password (sets a session cookie). */
+  login: (password: string) =>
+    request<void>("/auth/login", { method: "POST", body: json({ password }) }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  /** Whether this app has a login at all. */
+  authStatus: () => request<{ login: boolean }>("/auth/status"),
+
   listModels: () => request<ApiModel[]>("/models"),
 
   listMemories: () => request<ApiMemory[]>("/memories"),

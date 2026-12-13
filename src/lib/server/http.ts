@@ -1,5 +1,7 @@
 // Small helpers shared by the route handlers in src/app/api.
 import "server-only";
+import { cookies } from "next/headers";
+import { SESSION_COOKIE, authMode, isSignedIn } from "./auth";
 
 export class HttpError extends Error {
   constructor(
@@ -49,8 +51,23 @@ function publicError(err: unknown): { status: number; message: string } {
 }
 
 /** Run a handler and turn thrown errors into JSON `{detail}` responses. */
-export async function handle(fn: () => Promise<Response> | Response): Promise<Response> {
+/**
+ * Run a route handler: checks the user is signed in (unless `public`), and
+ * turns thrown errors into short JSON errors. proxy.ts checks sign-in too;
+ * this second check means no route is open if the proxy is ever skipped.
+ */
+export async function handle(
+  fn: () => Promise<Response> | Response,
+  options: { public?: boolean } = {}
+): Promise<Response> {
   try {
+    if (!options.public) {
+      if (authMode() === "misconfigured") {
+        throw new HttpError(503, "Login is not set up. Set APP_PASSWORD on the server.");
+      }
+      const session = (await cookies()).get(SESSION_COOKIE)?.value;
+      if (!(await isSignedIn(session))) throw new HttpError(401, "Please sign in");
+    }
     return await fn();
   } catch (err) {
     const { status, message } = publicError(err);

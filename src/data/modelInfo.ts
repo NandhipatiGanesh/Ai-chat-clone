@@ -61,6 +61,37 @@ const CATALOGUE: Record<string, ModelInfo> = {
     purpose: "Business writing, summaries and documents.",
     skills: ["tools"],
   },
+  // ---- Ollama Cloud models (used when OLLAMA_URL is https://ollama.com) ----
+  gemma4: {
+    label: "Gemma 4",
+    maker: "Google",
+    purpose: "Strong all-rounder that also understands images.",
+    skills: ["vision", "reasoning", "tools"],
+  },
+  "glm-5.3": {
+    label: "GLM 5.3",
+    maker: "Zhipu AI",
+    purpose: "Large reasoning model, good at code and long answers.",
+    skills: ["reasoning", "code", "tools"],
+  },
+  "kimi-k3": {
+    label: "Kimi K3",
+    maker: "Moonshot AI",
+    purpose: "Very capable model for hard questions, images and code.",
+    skills: ["vision", "reasoning", "code", "tools"],
+  },
+  "deepseek-v4.1-flash": {
+    label: "DeepSeek V4.1 Flash",
+    maker: "DeepSeek",
+    purpose: "Fast, smart everyday model that can read images.",
+    skills: ["vision", "reasoning", "fast", "tools"],
+  },
+  "mistral-large-4": {
+    label: "Mistral Large 4",
+    maker: "Mistral AI",
+    purpose: "Clear writing and reasoning, understands images.",
+    skills: ["vision", "reasoning", "tools"],
+  },
   smollm2: {
     label: "SmolLM2",
     maker: "Hugging Face",

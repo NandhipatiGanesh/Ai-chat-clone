@@ -36,6 +36,9 @@ import {
   uuidParam,
 } from "@/lib/server/validate";
 
+// Long replies (and web search first) can take a while; allow up to 5 minutes.
+export const maxDuration = 300;
+
 export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/messages">) {
   return handle(async () => {
     const chatId = uuidParam((await ctx.params).id, "chat");

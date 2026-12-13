@@ -6,7 +6,7 @@
 import "server-only";
 import type { ApiSource } from "@/lib/api";
 import { HttpError } from "./http";
-import { ollamaComplete, type History } from "./ollama";
+import { ollamaJson, type History } from "./ollama";
 
 const SEARCH_URL = "https://ollama.com/api/web_search";
 const MAX_RESULTS = 5;
@@ -99,7 +99,7 @@ export async function searchQueryFor(
         .slice(-4)
         .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 500)}`)
         .join("\n");
-      const answer = await ollamaComplete(
+      const answer = await ollamaJson(
         model,
         [
           {
@@ -112,7 +112,7 @@ export async function searchQueryFor(
         ],
         QUERY_SCHEMA
       );
-      const rewritten = String((JSON.parse(answer) as { query?: unknown }).query ?? "").trim();
+      const rewritten = typeof answer?.query === "string" ? answer.query.trim() : "";
       if (rewritten.length >= 3) query = rewritten.slice(0, 300);
     } catch {
       // keep the user's own words
