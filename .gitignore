@@ -35,3 +35,6 @@ next-env.d.ts
 /.dev/
 .dev/
 /data/
+
+# Logs from scripts/start-fallen
+/logs/
