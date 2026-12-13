@@ -1,5 +1,6 @@
 "use client";
 
+import { FallenLogo } from "@/components/brand/FallenLogo";
 import React from "react";
 import {
   CloseIcon,
@@ -8,7 +9,6 @@ import {
   SearchIcon,
   SidebarToggleIcon,
 } from "@/components/icons/Icons";
-import { useTheme } from "@/components/providers/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 interface SidebarHeaderProps {
@@ -28,8 +28,6 @@ export function SidebarHeader({
   onCreateProject,
   onCloseMobile,
 }: SidebarHeaderProps) {
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
 
   return (
     <div>
@@ -51,21 +49,9 @@ export function SidebarHeader({
           )}
         >
           {isExpanded ? (
-            <img
-              src={
-                isDark
-                  ? "/images/logo/onyx-logo-white.svg"
-                  : "/images/logo/onyx-logo.svg"
-              }
-              alt="AIChat Logo"
-              className="h-8 w-auto"
-            />
+            <FallenLogo className="h-8" />
           ) : (
-            <img
-              src="/images/logo/logo-icon.svg"
-              alt="AIChat Icon"
-              className="mx-auto flex justify-center w-8 h-8"
-            />
+            <FallenLogo iconOnly className="mx-auto h-8 w-8 justify-center" />
           )}
         </button>
 

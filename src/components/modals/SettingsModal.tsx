@@ -27,7 +27,7 @@ import {
   ModalOverlayBackdrop,
 } from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
-import { AiSparkleIcon } from "@/components/icons/ModelIcons";
+import { FallenMark } from "@/components/brand/FallenLogo";
 import { MemoryTab } from "./MemoryTab";
 import { cn } from "@/lib/utils";
 
@@ -535,7 +535,7 @@ function SettingsModalBody({
     {
       id: "memory",
       label: "Memory",
-      icon: <AiSparkleIcon />,
+      icon: <FallenMark size={18} />,
     },
     {
       id: "plan",

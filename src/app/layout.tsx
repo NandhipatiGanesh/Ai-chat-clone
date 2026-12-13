@@ -3,11 +3,11 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
 export const metadata: Metadata = {
-  title: "AI Chat - Next.js AI Chat Interface",
+  title: "Fallen",
   description:
-    "AI chat interface for AI assistant apps. Includes chat input, sidebar, conversation history, projects, and model selector.",
+    "Fallen: an AI assistant running on your own Ollama models, with web search, image understanding and code help.",
   icons: {
-    icon: "/images/favicon.png",
+    icon: "/images/favicon.svg",
   },
 };
 

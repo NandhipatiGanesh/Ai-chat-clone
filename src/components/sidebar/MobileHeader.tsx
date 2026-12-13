@@ -1,28 +1,18 @@
 "use client";
 
+import { FallenLogo } from "@/components/brand/FallenLogo";
 import React from "react";
 import { MenuHamburgerIcon } from "@/components/icons/Icons";
-import { useTheme } from "@/components/providers/ThemeProvider";
 
 interface MobileHeaderProps {
   onMenuClick: () => void;
 }
 
 export function MobileHeader({ onMenuClick }: MobileHeaderProps) {
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
 
   return (
     <header className="flex items-center justify-between border-b border-base-100 bg-background-50 p-4 lg:hidden">
-      <img
-        src={
-          isDark
-            ? "/images/logo/onyx-logo-white.svg"
-            : "/images/logo/onyx-logo.svg"
-        }
-        alt="AIChat Logo"
-        className="h-8 w-auto"
-      />
+      <FallenLogo />
       <div className="w-8" />
       <button
         type="button"

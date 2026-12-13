@@ -15,7 +15,7 @@ import {
   ThumbsUpIcon,
   TrashIcon,
 } from "@/components/icons/Icons";
-import { AiSparkleIcon } from "@/components/icons/ModelIcons";
+import { BRAND_NAME, FallenMark } from "@/components/brand/FallenLogo";
 import { Button } from "@/components/ui/Button";
 import {
   Dropdown,
@@ -31,13 +31,13 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import { useSmoothReveal } from "./useSmoothReveal";
 
 /** The assistant's display name. */
-export const AI_NAME = "Fallen";
+export const AI_NAME = BRAND_NAME;
 
 function AiLabel({ model, active }: { model?: string; active?: boolean }) {
   return (
     <div className="flex items-center gap-2" title={model ? `Model: ${model}` : undefined}>
       <span className={cn("inline-flex", active && "fallen-orb")}>
-        <AiSparkleIcon />
+        <FallenMark />
       </span>
       <span className="text-title-50 text-sm font-medium">{AI_NAME}</span>
       {model && (
