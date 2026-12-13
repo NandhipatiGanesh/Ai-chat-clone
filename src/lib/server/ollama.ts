@@ -11,6 +11,7 @@ import "server-only";
 import type { ApiMessage, ApiModel } from "@/lib/api";
 import { describeModel } from "@/data/modelInfo";
 import { HttpError } from "./errors";
+import { USE_OPENAI, aiModelIds, openaiComplete, openaiStream, toOpenAI } from "./openai";
 
 const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(
   /\/+$/,
@@ -89,6 +90,12 @@ type TagModel = {
 
 /** Models to offer (same list as `ollama list`, or OLLAMA_MODELS), with what each can do. */
 export async function listModels(): Promise<ApiModel[]> {
+  if (USE_OPENAI) {
+    // An OpenAI-compatible provider: offer exactly AI_MODELS, described from our catalogue.
+    const ids = aiModelIds();
+    if (!ids.length) throw new HttpError(500, "Set AI_MODELS (the model ids to offer).");
+    return ids.map((id) => ({ id, name: id, capabilities: knownCapabilities(id) }));
+  }
   let models: TagModel[] = [];
   try {
     const res = await ollamaFetch("/api/tags");
@@ -188,6 +195,7 @@ export async function ollamaComplete(
   messages: OllamaMessage[],
   format?: object,
 ): Promise<string> {
+  if (USE_OPENAI) return openaiComplete(model, messages.map(toOpenAI));
   const res = await ollamaFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -240,6 +248,7 @@ export async function ollamaReplyStream(
       ...(m.images?.length ? { images: m.images } : {}),
     })),
   ];
+  if (USE_OPENAI) return openaiStream(model, messages.map(toOpenAI), signal);
   const res = await ollamaFetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

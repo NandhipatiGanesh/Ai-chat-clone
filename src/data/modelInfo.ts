@@ -92,6 +92,25 @@ const CATALOGUE: Record<string, ModelInfo> = {
     purpose: "Clear writing and reasoning, understands images.",
     skills: ["vision", "reasoning", "tools"],
   },
+  // ---- Google Gemini API (free tier, used when AI_BASE_URL is Gemini's) ----
+  "gemini-4-hydrogen": {
+    label: "Gemini 4 Hydrogen",
+    maker: "Google",
+    purpose: "Google's newest free model: smart, quick, understands images.",
+    skills: ["vision", "reasoning", "code", "fast"],
+  },
+  "gemini-3.8-flash": {
+    label: "Gemini 3.8 Flash",
+    maker: "Google",
+    purpose: "Fast everyday model that can read images.",
+    skills: ["vision", "reasoning", "fast"],
+  },
+  "gemini-3.6-flash": {
+    label: "Gemini 3.6 Flash",
+    maker: "Google",
+    purpose: "Fast and light, good for quick questions and images.",
+    skills: ["vision", "fast"],
+  },
   smollm2: {
     label: "SmolLM2",
     maker: "Hugging Face",
@@ -120,6 +139,15 @@ export function describeModel(id: string, capabilities: string[] = []): ModelInf
   if (capabilities.includes("thinking")) skills.add("reasoning");
   if (capabilities.includes("tools")) skills.add("tools");
   if (known) return { ...known, skills: [...skills] };
+  // Any other Gemini model: all of them read images.
+  if (family.startsWith("gemini")) {
+    return {
+      label: id.replace(/^gemini-/i, "Gemini ").replace(/-/g, " "),
+      maker: "Google",
+      purpose: "Google model that can read images.",
+      skills: ["vision", ...skills],
+    };
+  }
 
   const purpose = skills.has("vision")
     ? "Can read images."
