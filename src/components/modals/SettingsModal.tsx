@@ -600,7 +600,7 @@ function SettingsModalBody({
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer",
+                "w-full flex items-center gap-3 px-3 py-2 rounded-2xl text-sm font-medium transition-all cursor-pointer",
                 activeTab === tab.id
                   ? "bg-background-soft-100 text-title-50 shadow-sm"
                   : "text-text-100 hover:bg-background-soft-100 hover:text-text-50",
@@ -621,7 +621,7 @@ function SettingsModalBody({
       </div>
 
       <div className="min-w-0 flex flex-col bg-background-soft-100 p-2 rounded-r-2xl overflow-y-auto max-h-[80vh] sm:max-h-none">
-        <ModalBody className="flex-1 flex flex-col px-5 lg:px-8 bg-background-50 rounded-xl pt-0">
+        <ModalBody className="flex-1 flex flex-col px-5 lg:px-8 bg-background-50 rounded-2xl pt-0">
           <div className="mx-2 flex-1 flex flex-col">{renderTabContent()}</div>
         </ModalBody>
       </div>

@@ -54,7 +54,7 @@ export function ModalContent({
     >
       <Dialog
         className={cn(
-          "w-full relative rounded-xl border border-base-100 p-5 bg-background-100 shadow-lg outline-none",
+          "w-full relative rounded-2xl border border-base-100 p-5 bg-background-100 shadow-lg outline-none",
           className as string
         )}
         {...props}
@@ -66,7 +66,7 @@ export function ModalContent({
               <AriaButton
                 onPress={close}
                 aria-label="Close"
-                className="absolute top-4 right-4 flex size-7 items-center justify-center rounded-md text-text-100 opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:pointer-events-none [&>svg]:size-5 cursor-pointer"
+                className="absolute top-4 right-4 flex size-7 items-center justify-center rounded-full text-text-100 opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:pointer-events-none [&>svg]:size-5 cursor-pointer"
               >
                 <CloseIcon />
                 <span className="sr-only">Close</span>

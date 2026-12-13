@@ -5,7 +5,7 @@ import { tv, type VariantProps } from "tailwind-variants";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = tv({
-  base: "flex items-center justify-center gap-3 rounded-lg font-medium transition focus:ring-3 disabled:pointer-events-none [&>svg]:text-current! outline-none cursor-pointer",
+  base: "flex items-center justify-center gap-3 rounded-2xl font-medium transition focus:ring-3 disabled:pointer-events-none [&>svg]:text-current! outline-none cursor-pointer",
   variants: {
     variant: {
       primary: "",

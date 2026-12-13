@@ -5,7 +5,7 @@ import { tv } from "tailwind-variants";
 import { cn } from "@/lib/utils";
 
 const inputVariants = tv({
-  base: "bg-input-background peer max-w-full rounded-lg border px-4 py-2.5 text-title-50 placeholder:text-input-placeholder-text focus:ring-4 disabled:border-base-100 disabled:text-input-disabled-text disabled:placeholder:text-input-disabled-text outline-none w-full",
+  base: "bg-input-background peer max-w-full rounded-2xl border px-4 py-2.5 text-title-50 placeholder:text-input-placeholder-text focus:ring-4 disabled:border-base-100 disabled:text-input-disabled-text disabled:placeholder:text-input-disabled-text outline-none w-full",
   variants: {
     state: {
       default:

@@ -118,14 +118,14 @@ export function MemoryTab({
             Nothing remembered yet. Tell Fallen about yourself in a chat.
           </p>
         ) : (
-          <ul className="divide-y divide-base-50 rounded-xl border border-base-100">
+          <ul className="divide-y divide-base-50 rounded-2xl border border-base-100">
             {memories.map((m) => (
               <li key={m.id} className="flex items-start gap-3 px-4 py-3">
                 <p className="flex-1 text-sm text-title-50">{m.content}</p>
                 <button
                   type="button"
                   onClick={() => void remove(m.id)}
-                  className="text-text-100 hover:text-error-500 shrink-0 cursor-pointer rounded-md p-1"
+                  className="text-text-100 hover:text-error-500 shrink-0 cursor-pointer rounded-full p-1"
                   aria-label={`Forget: ${m.content}`}
                   title="Forget this"
                 >
