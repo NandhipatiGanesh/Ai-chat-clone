@@ -34,12 +34,13 @@ import { SearchModal } from "@/components/modals/SearchModal";
 import { SettingsModal } from "@/components/modals/SettingsModal";
 import { MobileHeader } from "@/components/sidebar/MobileHeader";
 import { Sidebar } from "@/components/sidebar/Sidebar";
+import { ProfileProvider } from "@/components/providers/ProfileProvider";
 
 export type ApiStatus = "loading" | "ready" | "error";
 
 function sortByRecent(list: ChatConversation[]) {
   return [...list].sort((a, b) =>
-    (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
+    (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
   );
 }
 
@@ -65,14 +66,13 @@ export function AiChatApp() {
   const setChats = useCallback(
     (
       updater:
-        | ChatConversation[]
-        | ((prev: ChatConversation[]) => ChatConversation[])
+        ChatConversation[] | ((prev: ChatConversation[]) => ChatConversation[]),
     ) => {
       setChatsRaw((prev) =>
-        sortByRecent(typeof updater === "function" ? updater(prev) : updater)
+        sortByRecent(typeof updater === "function" ? updater(prev) : updater),
       );
     },
-    []
+    [],
   );
 
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -108,7 +108,7 @@ export function AiChatApp() {
 
   const notifyError = useCallback(
     (err: unknown) => setToastMessage(errorMessage(err)),
-    []
+    [],
   );
 
   // ---- load everything from the API --------------------------------------
@@ -120,7 +120,9 @@ export function AiChatApp() {
         api.listProjects(),
         api.listChats(),
       ]);
-      setApiProjects(projectList.map((p) => ({ id: String(p.id), name: p.name })));
+      setApiProjects(
+        projectList.map((p) => ({ id: String(p.id), name: p.name })),
+      );
       setChats(chatList.map(toChat));
       setApiStatus("ready");
     } catch {
@@ -181,20 +183,22 @@ export function AiChatApp() {
           submenuItems: items.map((c) => ({ id: c.id, title: c.title })),
         };
       }),
-    [apiProjects, chats]
+    [apiProjects, chats],
   );
 
   // Chats that are not inside a project appear in the history list.
   const historyChats = useMemo(
     () => chats.filter((c) => !c.projectId),
-    [chats]
+    [chats],
   );
 
   const activeChat: ChatConversation | null =
     chats.find((c) => c.id === activeChatId) ?? null;
 
-  const updateChat = (id: string, fn: (c: ChatConversation) => ChatConversation) =>
-    setChats((prev) => prev.map((c) => (c.id === id ? fn(c) : c)));
+  const updateChat = (
+    id: string,
+    fn: (c: ChatConversation) => ChatConversation,
+  ) => setChats((prev) => prev.map((c) => (c.id === id ? fn(c) : c)));
 
   const touch = (c: ChatConversation): ChatConversation => ({
     ...c,
@@ -212,7 +216,7 @@ export function AiChatApp() {
   const streamReply = async (
     chatId: string,
     run: (onEvent: (event: StreamEvent) => void) => Promise<ApiMessage>,
-    onStart?: (event: Extract<StreamEvent, { type: "start" }>) => void
+    onStart?: (event: Extract<StreamEvent, { type: "start" }>) => void,
   ) => {
     let replyId: number | null = null;
     let model: string | undefined;
@@ -220,11 +224,12 @@ export function AiChatApp() {
     setThinking({});
 
     const upsertReply = (
-      fn: (existing: ChatMessageItem | undefined) => ChatMessageItem
+      fn: (existing: ChatMessageItem | undefined) => ChatMessageItem,
     ) =>
       updateChat(chatId, (c) => {
         const idx = c.messages.findIndex((m) => m.id === replyId);
-        if (idx === -1) return { ...c, messages: [...c.messages, fn(undefined)] };
+        if (idx === -1)
+          return { ...c, messages: [...c.messages, fn(undefined)] };
         const messages = [...c.messages];
         messages[idx] = fn(messages[idx]);
         return { ...c, messages };
@@ -250,10 +255,16 @@ export function AiChatApp() {
             m
               ? { ...m, content: m.content + event.content }
               : {
-                  ...toMessage({ id, role: "assistant", content: event.content, model, sources }),
+                  ...toMessage({
+                    id,
+                    role: "assistant",
+                    content: event.content,
+                    model,
+                    sources,
+                  }),
                   streaming: true,
                   animate: true,
-                }
+                },
           );
         } else if (event.type === "done") {
           upsertReply(() => ({
@@ -286,13 +297,15 @@ export function AiChatApp() {
       return;
     }
     if (files.length > room) {
-      setToastMessage(`Only ${room} more image${room === 1 ? "" : "s"} can be attached.`);
+      setToastMessage(
+        `Only ${room} more image${room === 1 ? "" : "s"} can be attached.`,
+      );
     }
     for (const file of files.slice(0, room)) {
       try {
         const prepared = await prepareImage(file);
         setAttachments((prev) =>
-          prev.length < MAX_ATTACHMENTS ? [...prev, prepared] : prev
+          prev.length < MAX_ATTACHMENTS ? [...prev, prepared] : prev,
         );
       } catch (err) {
         notifyError(err);
@@ -305,8 +318,14 @@ export function AiChatApp() {
     setMode(next);
     if (next !== "code") return;
     const current = models.find((m) => m.id === selectedModel);
-    if (current && describeModel(current.id, current.capabilities).skills.includes("code")) return;
-    const coder = models.find((m) => describeModel(m.id, m.capabilities).skills.includes("code"));
+    if (
+      current &&
+      describeModel(current.id, current.capabilities).skills.includes("code")
+    )
+      return;
+    const coder = models.find((m) =>
+      describeModel(m.id, m.capabilities).skills.includes("code"),
+    );
     if (coder) {
       setSelectedModel(coder.id);
       setToastMessage(`Switched to ${describeModel(coder.id).label} for code.`);
@@ -351,7 +370,9 @@ export function AiChatApp() {
         images: images.map((a) => ({ id: a.id, url: a.dataUrl })),
         mode: sendMode === "chat" ? undefined : sendMode,
       };
-      updateChat(id, (c) => touch({ ...c, messages: [...c.messages, pending] }));
+      updateChat(id, (c) =>
+        touch({ ...c, messages: [...c.messages, pending] }),
+      );
 
       await streamReply(
         id,
@@ -364,7 +385,7 @@ export function AiChatApp() {
               mode: sendMode,
               images: images.map((a) => a.dataUrl),
             },
-            onEvent
+            onEvent,
           ),
         (start) => {
           const saved = start.user_message;
@@ -373,11 +394,11 @@ export function AiChatApp() {
             updateChat(id, (c) => ({
               ...c,
               messages: c.messages.map((m) =>
-                m.id === tempId ? { ...toMessage(saved), images: m.images } : m
+                m.id === tempId ? { ...toMessage(saved), images: m.images } : m,
               ),
             }));
           }
-        }
+        },
       );
     } catch (err) {
       if (chatId) {
@@ -400,7 +421,8 @@ export function AiChatApp() {
     if (!activeChatId || isGenerating) return;
     const chatId = activeChatId;
     const chat = chats.find((c) => c.id === chatId);
-    const lastAiIdx = chat?.messages.findLastIndex((m) => m.type === "ai") ?? -1;
+    const lastAiIdx =
+      chat?.messages.findLastIndex((m) => m.type === "ai") ?? -1;
     const oldReply = lastAiIdx === -1 ? undefined : chat?.messages[lastAiIdx];
 
     // Hide the old reply and show the loader in its place.
@@ -414,7 +436,7 @@ export function AiChatApp() {
     setIsThinking(true);
     try {
       await streamReply(chatId, (onEvent) =>
-        api.regenerate(chatId, selectedModel || undefined, onEvent)
+        api.regenerate(chatId, selectedModel || undefined, onEvent),
       );
     } catch (err) {
       // Put the old reply back where it was.
@@ -455,7 +477,8 @@ export function AiChatApp() {
     try {
       await api.updateChat(chatId, { project_id: projectId });
       updateChat(chatId, (c) => ({ ...c, projectId }));
-      const name = apiProjects.find((p) => p.id === projectId)?.name ?? "project";
+      const name =
+        apiProjects.find((p) => p.id === projectId)?.name ?? "project";
       setToastMessage(`Moved to ${name}.`);
     } catch (err) {
       notifyError(err);
@@ -509,7 +532,7 @@ export function AiChatApp() {
       updateChat(chatId, (c) => ({
         ...c,
         messages: c.messages.map((m) =>
-          m.id === messageId ? { ...m, content: nextContent } : m
+          m.id === messageId ? { ...m, content: nextContent } : m,
         ),
       }));
     } catch (err) {
@@ -533,7 +556,9 @@ export function AiChatApp() {
     try {
       const p = await api.renameProject(id, nextName);
       setApiProjects((prev) =>
-        prev.map((x) => (x.id === id ? { ...x, name: p?.name ?? nextName } : x))
+        prev.map((x) =>
+          x.id === id ? { ...x, name: p?.name ?? nextName } : x,
+        ),
       );
     } catch (err) {
       notifyError(err);
@@ -563,202 +588,204 @@ export function AiChatApp() {
     onSelectModel: setSelectedModel,
     attachments,
     onAddFiles: (files) => void handleAddFiles(files),
-    onRemoveAttachment: (id) => setAttachments((prev) => prev.filter((a) => a.id !== id)),
+    onRemoveAttachment: (id) =>
+      setAttachments((prev) => prev.filter((a) => a.id !== id)),
     mode,
     onModeChange: handleModeChange,
     isBusy: isGenerating,
   };
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar
-        isExpanded={isSidebarExpanded}
-        setIsExpanded={setIsSidebarExpanded}
-        isMobileOpen={isMobileOpen}
-        setIsMobileOpen={setIsMobileOpen}
-        projects={projects}
-        projectTargets={projectTargets}
-        chats={historyChats}
-        apiStatus={apiStatus}
-        onRetry={loadAll}
-        onMoveChat={handleMoveChat}
-        activeChatId={activeChatId}
-        onSelectChat={handleSelectChat}
-        onNewChat={handleNewChat}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        onCreateProject={handleCreateProject}
-        onRenameChat={(id, title) => setRenameChatTarget({ id, title })}
-        onRenameProject={(id) => {
-          const p = findProject(id);
-          if (p) setRenameProjectTarget(p);
-        }}
-        onConfirmDeleteChat={(id, title) => setDeleteChatTarget({ id, title })}
-        onConfirmDeleteProject={(id) => {
-          const p = findProject(id);
-          if (p) setDeleteProjectTarget(p);
-        }}
-        onLogout={() => setIsLogoutOpen(true)}
-        onOpenSettings={(tab) => {
-          setSettingsTab(tab || "account");
-          setTimeout(() => setIsSettingsOpen(true), 0);
-        }}
-        onNotify={(msg) => setToastMessage(msg)}
-      />
+    <ProfileProvider>
+      <div className="flex h-screen overflow-hidden">
+        <Sidebar
+          isExpanded={isSidebarExpanded}
+          setIsExpanded={setIsSidebarExpanded}
+          isMobileOpen={isMobileOpen}
+          setIsMobileOpen={setIsMobileOpen}
+          projects={projects}
+          projectTargets={projectTargets}
+          chats={historyChats}
+          apiStatus={apiStatus}
+          onRetry={loadAll}
+          onMoveChat={handleMoveChat}
+          activeChatId={activeChatId}
+          onSelectChat={handleSelectChat}
+          onNewChat={handleNewChat}
+          onOpenSearch={() => setIsSearchOpen(true)}
+          onCreateProject={handleCreateProject}
+          onRenameChat={(id, title) => setRenameChatTarget({ id, title })}
+          onRenameProject={(id) => {
+            const p = findProject(id);
+            if (p) setRenameProjectTarget(p);
+          }}
+          onConfirmDeleteChat={(id, title) =>
+            setDeleteChatTarget({ id, title })
+          }
+          onConfirmDeleteProject={(id) => {
+            const p = findProject(id);
+            if (p) setDeleteProjectTarget(p);
+          }}
+          onLogout={() => setIsLogoutOpen(true)}
+          onOpenSettings={(tab) => {
+            setSettingsTab(tab || "account");
+            setTimeout(() => setIsSettingsOpen(true), 0);
+          }}
+          onNotify={(msg) => setToastMessage(msg)}
+        />
 
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <MobileHeader onMenuClick={() => setIsMobileOpen(true)} />
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <MobileHeader onMenuClick={() => setIsMobileOpen(true)} />
 
-        <main className="flex-1 overflow-hidden relative">
-          {activeChat ? (
-            <ChatThread
-              key={activeChatId}
-              messages={activeChat.messages}
-              isLoading={!activeChat.messagesLoaded}
-              projectTargets={projectTargets.filter(
-                (p) => p.id !== activeChat.projectId
-              )}
-              onMoveChat={(projectId) =>
-                handleMoveChat(activeChat.id, projectId)
-              }
-              composer={composer}
-              isThinking={isThinking}
-              thinking={thinking}
-              onDeleteChat={() =>
-                setDeleteChatTarget({
-                  id: activeChat.id,
-                  title: activeChat.title,
-                })
-              }
-              onRenameChat={() =>
-                setRenameChatTarget({
-                  id: activeChat.id,
-                  title: activeChat.title,
-                })
-              }
-              onEditMessage={handleEditMessage}
-              onDeleteMessage={(id) => setDeleteMessageId(id)}
-              onRegenerate={handleRegenerate}
-              onNotify={(msg) => setToastMessage(msg)}
-            />
-          ) : (
-            <ChatWelcome
-              key="prompt-box"
-              composer={composer}
-            />
-          )}
+          <main className="flex-1 overflow-hidden relative">
+            {activeChat ? (
+              <ChatThread
+                key={activeChatId}
+                messages={activeChat.messages}
+                isLoading={!activeChat.messagesLoaded}
+                projectTargets={projectTargets.filter(
+                  (p) => p.id !== activeChat.projectId,
+                )}
+                onMoveChat={(projectId) =>
+                  handleMoveChat(activeChat.id, projectId)
+                }
+                composer={composer}
+                isThinking={isThinking}
+                thinking={thinking}
+                onDeleteChat={() =>
+                  setDeleteChatTarget({
+                    id: activeChat.id,
+                    title: activeChat.title,
+                  })
+                }
+                onRenameChat={() =>
+                  setRenameChatTarget({
+                    id: activeChat.id,
+                    title: activeChat.title,
+                  })
+                }
+                onEditMessage={handleEditMessage}
+                onDeleteMessage={(id) => setDeleteMessageId(id)}
+                onRegenerate={handleRegenerate}
+                onNotify={(msg) => setToastMessage(msg)}
+              />
+            ) : (
+              <ChatWelcome key="prompt-box" composer={composer} />
+            )}
 
-          {toastMessage && (
-            <div className="absolute bottom-32 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-gray-900 px-4 py-2 text-sm text-white shadow-xl">
-              {toastMessage}
-            </div>
-          )}
-        </main>
+            {toastMessage && (
+              <div className="absolute bottom-32 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-gray-900 px-4 py-2 text-sm text-white shadow-xl">
+                {toastMessage}
+              </div>
+            )}
+          </main>
+        </div>
+
+        <SearchModal
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          chats={chats}
+          onSelectChat={handleSelectChat}
+        />
+
+        <RenameModal
+          isOpen={!!renameChatTarget}
+          onClose={() => setRenameChatTarget(null)}
+          title="Rename chat"
+          placeholder="Enter chat title"
+          currentValue={renameChatTarget?.title || ""}
+          onRename={(nextTitle) => {
+            if (renameChatTarget) {
+              handleRenameChat(renameChatTarget.id, nextTitle);
+            }
+          }}
+        />
+
+        <RenameModal
+          isOpen={!!renameProjectTarget}
+          onClose={() => setRenameProjectTarget(null)}
+          title="Rename project"
+          placeholder="Enter project name"
+          currentValue={renameProjectTarget?.name || ""}
+          onRename={(nextName) => {
+            if (renameProjectTarget) {
+              handleRenameProject(renameProjectTarget.id, nextName);
+            }
+          }}
+        />
+
+        <ConfirmModal
+          isOpen={!!deleteChatTarget}
+          onClose={() => setDeleteChatTarget(null)}
+          title="Delete Chat?"
+          description={`Are you sure you want to delete "${
+            deleteChatTarget?.title || ""
+          }"? This action cannot be undone.`}
+          confirmLabel="Delete"
+          tone="danger"
+          onConfirm={() => {
+            if (deleteChatTarget) {
+              handleDeleteChat(deleteChatTarget.id);
+            }
+          }}
+        />
+
+        <ConfirmModal
+          isOpen={!!deleteProjectTarget}
+          onClose={() => setDeleteProjectTarget(null)}
+          title="Delete project?"
+          description={`This action will result in the removal of "${
+            deleteProjectTarget?.name || ""
+          }" and all its contents. This action cannot be undone.`}
+          confirmLabel="Delete"
+          tone="danger"
+          onConfirm={() => {
+            if (deleteProjectTarget) {
+              handleDeleteProject(deleteProjectTarget.id);
+            }
+          }}
+        />
+
+        <ConfirmModal
+          isOpen={deleteMessageId !== null}
+          onClose={() => setDeleteMessageId(null)}
+          title="Delete Message?"
+          description="Are you sure you want to delete this message? This action cannot be undone."
+          confirmLabel="Delete"
+          tone="danger"
+          onConfirm={() => {
+            if (deleteMessageId !== null) {
+              handleDeleteMessage(deleteMessageId);
+            }
+          }}
+        />
+
+        <ConfirmModal
+          isOpen={isLogoutOpen}
+          onClose={() => setIsLogoutOpen(false)}
+          title="Sign out?"
+          description="Are you sure you want to sign out of your account on this device?"
+          confirmLabel="Sign out"
+          tone="primary"
+          onConfirm={async () => {
+            try {
+              await api.logout();
+            } finally {
+              // Full page load so no chat data stays in memory after signing out.
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/login");
+            }
+          }}
+        />
+
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          initialTab={settingsTab}
+          onLogout={() => setIsLogoutOpen(true)}
+          onNotify={(msg) => setToastMessage(msg)}
+        />
       </div>
-
-      <SearchModal
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-        chats={chats}
-        onSelectChat={handleSelectChat}
-      />
-
-      <RenameModal
-        isOpen={!!renameChatTarget}
-        onClose={() => setRenameChatTarget(null)}
-        title="Rename chat"
-        placeholder="Enter chat title"
-        currentValue={renameChatTarget?.title || ""}
-        onRename={(nextTitle) => {
-          if (renameChatTarget) {
-            handleRenameChat(renameChatTarget.id, nextTitle);
-          }
-        }}
-      />
-
-      <RenameModal
-        isOpen={!!renameProjectTarget}
-        onClose={() => setRenameProjectTarget(null)}
-        title="Rename project"
-        placeholder="Enter project name"
-        currentValue={renameProjectTarget?.name || ""}
-        onRename={(nextName) => {
-          if (renameProjectTarget) {
-            handleRenameProject(renameProjectTarget.id, nextName);
-          }
-        }}
-      />
-
-      <ConfirmModal
-        isOpen={!!deleteChatTarget}
-        onClose={() => setDeleteChatTarget(null)}
-        title="Delete Chat?"
-        description={`Are you sure you want to delete "${
-          deleteChatTarget?.title || ""
-        }"? This action cannot be undone.`}
-        confirmLabel="Delete"
-        tone="danger"
-        onConfirm={() => {
-          if (deleteChatTarget) {
-            handleDeleteChat(deleteChatTarget.id);
-          }
-        }}
-      />
-
-      <ConfirmModal
-        isOpen={!!deleteProjectTarget}
-        onClose={() => setDeleteProjectTarget(null)}
-        title="Delete project?"
-        description={`This action will result in the removal of "${
-          deleteProjectTarget?.name || ""
-        }" and all its contents. This action cannot be undone.`}
-        confirmLabel="Delete"
-        tone="danger"
-        onConfirm={() => {
-          if (deleteProjectTarget) {
-            handleDeleteProject(deleteProjectTarget.id);
-          }
-        }}
-      />
-
-      <ConfirmModal
-        isOpen={deleteMessageId !== null}
-        onClose={() => setDeleteMessageId(null)}
-        title="Delete Message?"
-        description="Are you sure you want to delete this message? This action cannot be undone."
-        confirmLabel="Delete"
-        tone="danger"
-        onConfirm={() => {
-          if (deleteMessageId !== null) {
-            handleDeleteMessage(deleteMessageId);
-          }
-        }}
-      />
-
-      <ConfirmModal
-        isOpen={isLogoutOpen}
-        onClose={() => setIsLogoutOpen(false)}
-        title="Sign out?"
-        description="Are you sure you want to sign out of your account on this device?"
-        confirmLabel="Sign out"
-        tone="primary"
-        onConfirm={async () => {
-          try {
-            await api.logout();
-          } finally {
-            // Full page load so no chat data stays in memory after signing out.
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-            window.location.assign("/login");
-          }
-        }}
-      />
-
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        initialTab={settingsTab}
-        onLogout={() => setIsLogoutOpen(true)}
-        onNotify={(msg) => setToastMessage(msg)}
-      />
-    </div>
+    </ProfileProvider>
   );
 }

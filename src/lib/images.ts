@@ -30,8 +30,8 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-/** Resize to at most 1280px on the long side and encode as JPEG. */
-export async function prepareImage(file: File): Promise<Attachment> {
+/** Resize to at most `maxSide` px (default 1280) on the long side and encode as JPEG. */
+export async function prepareImage(file: File, maxSide = MAX_SIDE): Promise<Attachment> {
   if (!file.type.startsWith("image/")) {
     throw new Error(`${file.name} isn't an image.`);
   }
@@ -39,7 +39,7 @@ export async function prepareImage(file: File): Promise<Attachment> {
     throw new Error(`${file.name} is too large (max 25 MB).`);
   }
   const img = await loadImage(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
   const width = Math.max(1, Math.round(img.naturalWidth * scale));
   const height = Math.max(1, Math.round(img.naturalHeight * scale));
 

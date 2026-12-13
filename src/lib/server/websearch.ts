@@ -5,7 +5,7 @@
 // The key stays on the server: it is never sent to the browser.
 import "server-only";
 import type { ApiSource } from "@/lib/api";
-import { HttpError } from "./http";
+import { HttpError } from "./errors";
 import { ollamaJson, type History } from "./ollama";
 
 const SEARCH_URL = "https://ollama.com/api/web_search";
@@ -27,7 +27,9 @@ function safeUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.toString()
+      : null;
   } catch {
     return null;
   }
@@ -38,23 +40,35 @@ export async function webSearch(query: string): Promise<SearchResult[]> {
   if (!key) {
     throw new HttpError(
       400,
-      "Web search isn't set up yet. Add OLLAMA_API_KEY to .env.local (free key from ollama.com/settings/keys), then restart the app."
+      "Web search isn't set up yet. Add OLLAMA_API_KEY to .env.local (free key from ollama.com/settings/keys), then restart the app.",
     );
   }
   let res: Response;
   try {
     res = await fetch(SEARCH_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ query: query.slice(0, 300), max_results: MAX_RESULTS }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        query: query.slice(0, 300),
+        max_results: MAX_RESULTS,
+      }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
   } catch {
-    throw new HttpError(502, "Web search is not reachable right now. Check your internet connection.");
+    throw new HttpError(
+      502,
+      "Web search is not reachable right now. Check your internet connection.",
+    );
   }
   if (res.status === 401 || res.status === 403) {
-    throw new HttpError(502, "Web search rejected the API key. Check OLLAMA_API_KEY in .env.local.");
+    throw new HttpError(
+      502,
+      "Web search rejected the API key. Check OLLAMA_API_KEY in .env.local.",
+    );
   }
   if (res.status === 429) {
     throw new HttpError(429, "Web search limit reached. Try again later.");
@@ -68,8 +82,12 @@ export async function webSearch(query: string): Promise<SearchResult[]> {
   for (const r of results) {
     const url = safeUrl(r.url);
     if (!url) continue;
-    const title = typeof r.title === "string" && r.title.trim() ? r.title.trim() : new URL(url).hostname;
-    const content = typeof r.content === "string" ? r.content.slice(0, MAX_RESULT_CHARS) : "";
+    const title =
+      typeof r.title === "string" && r.title.trim()
+        ? r.title.trim()
+        : new URL(url).hostname;
+    const content =
+      typeof r.content === "string" ? r.content.slice(0, MAX_RESULT_CHARS) : "";
     out.push({ title: title.slice(0, 200), url, content });
   }
   return out;
@@ -90,14 +108,17 @@ export async function searchQueryFor(
   model: string,
   message: string,
   earlier: History,
-  news: boolean
+  news: boolean,
 ): Promise<string> {
   let query = message.trim().slice(0, 300);
   if (earlier.length) {
     try {
       const context = earlier
         .slice(-4)
-        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 500)}`)
+        .map(
+          (m) =>
+            `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 500)}`,
+        )
         .join("\n");
       const answer = await ollamaJson(
         model,
@@ -108,11 +129,15 @@ export async function searchQueryFor(
               "Write one short web search query (under 12 words) that finds the answer to the user's " +
               'latest message, using the conversation for context. Reply as JSON: {"query": "..."}.',
           },
-          { role: "user", content: `Conversation:\n${context}\n\nLatest message: ${message.slice(0, 1000)}` },
+          {
+            role: "user",
+            content: `Conversation:\n${context}\n\nLatest message: ${message.slice(0, 1000)}`,
+          },
         ],
-        QUERY_SCHEMA
+        QUERY_SCHEMA,
       );
-      const rewritten = typeof answer?.query === "string" ? answer.query.trim() : "";
+      const rewritten =
+        typeof answer?.query === "string" ? answer.query.trim() : "";
       if (rewritten.length >= 3) query = rewritten.slice(0, 300);
     } catch {
       // keep the user's own words

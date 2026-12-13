@@ -26,14 +26,18 @@ export const estimateTokens = (text: string) => Math.ceil(text.length / 4) + 4;
  * message is always included, even if it alone is over budget.
  */
 export function splitHistory<T extends Pick<ApiMessage, "role" | "content">>(
-  messages: T[]
+  messages: T[],
 ): { recent: T[]; older: T[] } {
   let used = 0;
   let start = messages.length;
   while (start > 0) {
     const cost = estimateTokens(messages[start - 1].content);
     const count = messages.length - start;
-    if (count > 0 && (used + cost > HISTORY_TOKENS || count >= HISTORY_MAX_MESSAGES)) break;
+    if (
+      count > 0 &&
+      (used + cost > HISTORY_TOKENS || count >= HISTORY_MAX_MESSAGES)
+    )
+      break;
     used += cost;
     start--;
   }
@@ -64,7 +68,7 @@ export const IMAGE_PROMPT =
 export function buildSystemPrompt(
   memories: Memory[],
   summary: string | null,
-  extra: string[] = []
+  extra: string[] = [],
 ): string {
   const parts = [SYSTEM_PROMPT, ...extra.filter(Boolean)];
   if (memories.length) {
@@ -73,7 +77,7 @@ export function buildSystemPrompt(
         "What you remember about the user from earlier chats (use it when it helps;",
         "don't list it unless asked):",
         ...memories.map((m) => `- ${m.content}`),
-      ].join("\n")
+      ].join("\n"),
     );
   }
   if (summary) {

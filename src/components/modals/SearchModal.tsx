@@ -86,7 +86,7 @@ function SearchModalBody({
                     <button
                       type="button"
                       onClick={() => handlePick(chat.id)}
-                      className="hover:bg-background-soft-200 text-title-50 cursor-pointer rounded-xl bg-transparent px-4 py-3 text-sm font-medium transition-all w-full text-left"
+                      className="hover:bg-background-soft-200 text-title-50 cursor-pointer rounded-2xl bg-transparent px-4 py-3 text-sm font-medium transition-all w-full text-left"
                     >
                       {chat.title}
                     </button>
@@ -112,7 +112,7 @@ function SearchModalBody({
                     <button
                       type="button"
                       onClick={() => handlePick(item.id)}
-                      className="hover:bg-background-soft-200 text-title-50 cursor-pointer rounded-xl bg-transparent px-4 py-3 text-sm font-medium transition-all w-full text-left"
+                      className="hover:bg-background-soft-200 text-title-50 cursor-pointer rounded-2xl bg-transparent px-4 py-3 text-sm font-medium transition-all w-full text-left"
                     >
                       {item.title}
                     </button>

@@ -73,7 +73,38 @@ await sql`
     created_at  timestamptz NOT NULL DEFAULT now()
   )`;
 await sql`CREATE INDEX IF NOT EXISTS attachments_message_id_idx ON attachments (message_id, position)`;
-console.log("Tables ready: projects, chats, messages, memories, attachments.");
+// ---- people ------------------------------------------------------------------
+// Each person has an account; their projects, chats and memories are theirs only.
+// Passwords are stored as scrypt hashes, never as text.
+// session_version goes up to sign a person out everywhere (password change).
+await sql`
+  CREATE TABLE IF NOT EXISTS users (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email            text NOT NULL CHECK (char_length(email) BETWEEN 3 AND 200 AND email = lower(email)),
+    name             text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+    password_hash    text NOT NULL,
+    is_admin         boolean NOT NULL DEFAULT false,
+    session_version  integer NOT NULL DEFAULT 1,
+    avatar_mime      text CHECK (avatar_mime IN ('image/jpeg', 'image/png', 'image/webp')),
+    avatar           bytea CHECK (avatar IS NULL OR octet_length(avatar) <= 500000),
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now()
+  )`;
+await sql`CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users (email)`;
+// Only one admin: the first person to sign up.
+await sql`CREATE UNIQUE INDEX IF NOT EXISTS users_one_admin_idx ON users (is_admin) WHERE is_admin`;
+
+// Owner of each project, chat and memory. Deleting a person deletes their data.
+// Rows from before accounts existed have no owner; the first person to sign up gets them.
+for (const table of ["projects", "chats", "memories"]) {
+  await sql.query(
+    `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES users(id) ON DELETE CASCADE`
+  );
+  await sql.query(`CREATE INDEX IF NOT EXISTS ${table}_user_id_idx ON ${table} (user_id)`);
+}
+// The single-person profile table from before accounts is no longer used.
+await sql`DROP TABLE IF EXISTS profile`;
+console.log("Tables ready: users, projects, chats, messages, memories, attachments.");
 
 // ---- import the old JSON file ---------------------------------------------
 const file = path.join(process.cwd(), "data", "db.json");

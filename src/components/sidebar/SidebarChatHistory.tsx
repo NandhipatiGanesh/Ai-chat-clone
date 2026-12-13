@@ -66,7 +66,7 @@ function ChatHistoryGroup({
                 type="button"
                 onClick={() => onSelectChat(chat.id)}
                 className={cn(
-                  "hover:bg-background-soft-200 font-normal text-text-100 relative inline-flex h-9 w-full items-center overflow-hidden rounded-lg p-3 pr-10 text-sm transition-colors cursor-pointer",
+                  "hover:bg-background-soft-200 font-normal text-text-100 relative inline-flex h-9 w-full items-center overflow-hidden rounded-2xl p-3 pr-10 text-sm transition-colors cursor-pointer",
                   activeChatId === chat.id && "bg-background-soft-200"
                 )}
               >

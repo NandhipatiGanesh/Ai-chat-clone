@@ -1,13 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import {
-  DEFAULT_USER_PROFILE,
-  FREE_PLAN_FEATURES,
-  LANGUAGE_OPTIONS,
-  RESOURCE_LINKS,
-  type SettingsTabId,
-} from "@/data/settings";
+import { RESOURCE_LINKS, type SettingsTabId } from "@/data/settings";
 import {
   CloseIcon,
   HelpCircleIcon,
@@ -16,8 +10,14 @@ import {
   SunIcon,
   SystemMonitorIcon,
   UserCircleIcon,
-  WalletIcon,
+  UsersIcon,
 } from "@/components/icons/Icons";
+import {
+  ProfileAvatar,
+  useProfile,
+} from "@/components/providers/ProfileProvider";
+import { api, errorMessage } from "@/lib/api";
+import { prepareImage } from "@/lib/images";
 import { type ThemeMode, useTheme } from "@/components/providers/ThemeProvider";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -27,7 +27,8 @@ import {
   ModalOverlayBackdrop,
 } from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
-import { FallenMark } from "@/components/brand/FallenLogo";
+import { BRAND_NAME, FallenMark } from "@/components/brand/FallenLogo";
+import { UsersTab } from "./UsersTab";
 import { MemoryTab } from "./MemoryTab";
 import { cn } from "@/lib/utils";
 
@@ -48,11 +49,119 @@ function AccountTab({
   onLogout?: () => void;
   onNotify?: (message: string) => void;
 }) {
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [displayName, setDisplayName] = useState(DEFAULT_USER_PROFILE.name);
-  const [draftName, setDraftName] = useState(DEFAULT_USER_PROFILE.name);
+  const { profile, setProfile } = useProfile();
+  const [editing, setEditing] = useState<"name" | "email" | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const startEdit = (field: "name" | "email") => {
+    setDraft((field === "name" ? profile?.name : profile?.email) ?? "");
+    setEditing(field);
+  };
+
+  const save = async () => {
+    if (!editing || busy) return;
+    setBusy(true);
+    try {
+      const value = draft.trim();
+      setProfile(
+        await api.updateProfile(
+          editing === "name" ? { name: value } : { email: value },
+        ),
+      );
+      setEditing(null);
+    } catch (err) {
+      onNotify?.(errorMessage(err).replace(/^API error \d+: /, ""));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changePhoto = async (file: File) => {
+    setBusy(true);
+    try {
+      const { dataUrl } = await prepareImage(file, 256);
+      setProfile(await api.setAvatar(dataUrl));
+    } catch (err) {
+      onNotify?.(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    try {
+      setProfile(await api.setAvatar(null));
+    } catch (err) {
+      onNotify?.(errorMessage(err));
+    }
+  };
+
+  const field = (
+    key: "name" | "email",
+    label: string,
+    value: string,
+    placeholder: string,
+  ) =>
+    editing === key ? (
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Input
+          label={label}
+          type={key === "email" ? "email" : "text"}
+          className="h-11"
+          value={draft}
+          autoFocus
+          maxLength={key === "name" ? 80 : 200}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+        />
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            appearance="outline"
+            className="text-sm h-8 px-3"
+            onClick={() => setEditing(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            className="text-sm h-8 px-3 bg-gray-800 hover:bg-gray-900"
+            disabled={busy || (key === "name" && !draft.trim())}
+          >
+            Save
+          </Button>
+        </div>
+      </form>
+    ) : (
+      <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
+        <div>
+          <p className="text-xs text-text-100 mb-1">{label}</p>
+          <p
+            className={cn(
+              "text-sm font-medium",
+              value ? "text-title-50" : "text-text-200",
+            )}
+          >
+            {value || placeholder}
+          </p>
+        </div>
+        <Button
+          appearance="outline"
+          className="text-sm h-8 px-3"
+          onClick={() => startEdit(key)}
+        >
+          {value ? "Edit" : "Add"}
+        </Button>
+      </div>
+    );
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -73,206 +182,81 @@ function AccountTab({
       <div className="flex-1 overflow-y-auto pt-6 space-y-6 max-h-[550px] no-scrollbar pr-1">
         <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between">
           <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
-            <img
-              src={DEFAULT_USER_PROFILE.avatarUrl}
-              className="size-12 rounded-full object-cover"
-              alt="Avatar"
-            />
+            <ProfileAvatar className="size-12 text-base" />
             <div>
               <h4 className="font-medium text-title-50 text-base">
-                {displayName}
+                {profile?.name ?? "…"}
               </h4>
-              <p className="text-sm text-text-100">
-                {DEFAULT_USER_PROFILE.accountEmail}
-              </p>
+              {profile?.email && (
+                <p className="text-sm text-text-100">{profile.email}</p>
+              )}
             </div>
           </div>
-          <div>
+          <div className="flex gap-2">
             <input
               type="file"
               ref={fileInputRef}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  onNotify?.(`Selected avatar: ${file.name}`);
-                }
+                if (file) void changePhoto(file);
+                e.target.value = "";
               }}
               className="hidden"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
             />
+            {profile?.avatar_url && (
+              <Button
+                appearance="outline"
+                className="text-sm h-8 px-3"
+                onClick={() => void removePhoto()}
+              >
+                Remove
+              </Button>
+            )}
             <Button
               appearance="outline"
               className="text-sm h-8 px-3"
+              disabled={busy}
               onClick={() => fileInputRef.current?.click()}
             >
-              Change Avatar
+              {profile?.avatar_url ? "Change photo" : "Add photo"}
             </Button>
           </div>
         </div>
 
-        {isEditingName ? (
-          <div className="space-y-3">
-            <Input
-              label="Name"
-              type="text"
-              className="h-11"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              placeholder={DEFAULT_USER_PROFILE.name}
-            />
-            <div className="flex justify-end gap-2">
+        {field("name", "Name", profile?.name ?? "", "Your name")}
+        {field(
+          "email",
+          "Email (you sign in with this)",
+          profile?.email ?? "",
+          "",
+        )}
+
+        <PasswordSection onNotify={onNotify} />
+
+        {
+          <>
+            <div className="border-t border-base-100 my-4" />
+            <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
+              <div>
+                <p className="text-sm font-medium text-title-50">Sign out</p>
+                <p className="text-xs text-text-100">
+                  Sign out of {BRAND_NAME} on this device
+                </p>
+              </div>
               <Button
                 appearance="outline"
                 className="text-sm h-8 px-3"
                 onClick={() => {
-                  setDraftName(displayName);
-                  setIsEditingName(false);
+                  onClose();
+                  onLogout?.();
                 }}
               >
-                Cancel
-              </Button>
-              <Button
-                className="text-sm h-8 px-3 bg-gray-800 hover:bg-gray-900"
-                onClick={() => {
-                  if (draftName.trim()) {
-                    setDisplayName(draftName.trim());
-                  }
-                  setIsEditingName(false);
-                }}
-              >
-                Save
+                Sign out
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
-            <div>
-              <p className="text-xs text-text-100 mb-1">Full Name</p>
-              <p className="text-sm font-medium text-title-50">{displayName}</p>
-            </div>
-            <Button
-              appearance="outline"
-              className="text-sm h-8 px-3"
-              onClick={() => setIsEditingName(true)}
-            >
-              Edit Name
-            </Button>
-          </div>
-        )}
-
-        <div className="py-2">
-          <p className="text-xs text-text-100 mb-1">Your email address</p>
-          <p className="text-sm font-medium text-title-50">
-            {DEFAULT_USER_PROFILE.accountEmail}
-          </p>
-        </div>
-
-        {isChangingPassword ? (
-          <div className="space-y-4 pt-2">
-            <Input
-              label="New password"
-              type="password"
-              placeholder="••••••••"
-              className="placeholder:text-xl placeholder:leading-none h-11"
-            />
-            <Input
-              label="Confirm password"
-              type="password"
-              placeholder="••••••••"
-              className="placeholder:text-xl placeholder:leading-none h-11"
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                appearance="outline"
-                className="px-3 h-8"
-                onClick={() => setIsChangingPassword(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                className="text-sm h-8 px-3 bg-gray-800 hover:bg-gray-900"
-                onClick={() => {
-                  setIsChangingPassword(false);
-                  onNotify?.("Password updated.");
-                }}
-              >
-                Change Password
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
-            <div>
-              <p className="text-xs text-text-100 mb-1">Change password</p>
-              <p className="text-sm font-medium text-title-50 tracking-tighter">
-                ••••••••••
-              </p>
-            </div>
-            <Button
-              appearance="outline"
-              className="text-sm h-8 px-3"
-              onClick={() => setIsChangingPassword(true)}
-            >
-              Change Password
-            </Button>
-          </div>
-        )}
-
-        <div className="border-t border-base-100 my-4" />
-
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
-          <div>
-            <p className="text-sm font-medium text-title-50">
-              Export your Data
-            </p>
-            <p className="text-xs text-text-100">
-              You can download all account data
-            </p>
-          </div>
-          <Button
-            appearance="outline"
-            className="text-sm h-8 px-3"
-            onClick={() => onNotify?.("Account data export started.")}
-          >
-            Export
-          </Button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
-          <div>
-            <p className="text-sm font-medium text-title-50">Sign out</p>
-            <p className="text-xs text-text-100">
-              Log out of your account on this device
-            </p>
-          </div>
-          <Button
-            appearance="outline"
-            className="text-sm h-8 px-3"
-            onClick={() => {
-              onClose();
-              onLogout?.();
-            }}
-          >
-            Sign Out
-          </Button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
-          <div>
-            <p className="text-sm font-medium text-title-50">Delete Account</p>
-            <p className="text-xs text-text-100">
-              Deletions are immediate and cannot be undone.
-            </p>
-          </div>
-          <Button
-            appearance="outline"
-            variant="danger"
-            className="text-sm h-8 px-3"
-            onClick={() => onNotify?.("Account deletion is disabled in demo.")}
-          >
-            Delete
-          </Button>
-        </div>
+          </>
+        }
       </div>
     </div>
   );
@@ -320,7 +304,7 @@ function PreferenceTab({
                 "cursor-pointer rounded-full text-title-50 inline-flex items-center justify-center p-1.5 h-7 w-7 transition-all",
                 theme === "system"
                   ? "bg-background-soft-100 shadow-xs"
-                  : "hover:bg-background-soft-100 hover:shadow-xs"
+                  : "hover:bg-background-soft-100 hover:shadow-xs",
               )}
             >
               <SystemMonitorIcon />
@@ -333,7 +317,7 @@ function PreferenceTab({
                 "cursor-pointer rounded-full text-title-50 inline-flex items-center justify-center p-1.5 h-7 w-7 transition-all",
                 theme === "light"
                   ? "bg-background-soft-100 shadow-xs"
-                  : "hover:bg-background-soft-100 hover:shadow-xs"
+                  : "hover:bg-background-soft-100 hover:shadow-xs",
               )}
             >
               <SunIcon />
@@ -346,26 +330,12 @@ function PreferenceTab({
                 "cursor-pointer rounded-full text-title-50 p-1.5 h-7 w-7 inline-flex items-center justify-center transition-all",
                 theme === "dark"
                   ? "bg-background-soft-100 shadow-xs"
-                  : "hover:bg-background-soft-100 hover:shadow-xs"
+                  : "hover:bg-background-soft-100 hover:shadow-xs",
               )}
             >
               <MoonIcon />
             </button>
           </div>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-medium text-title-50">Language</h4>
-            <p className="text-xs text-text-100">
-              Choose your preferred language
-            </p>
-          </div>
-          <select className="bg-background-50 border border-base-100 rounded-lg px-3 py-1.5 text-sm text-title-50 outline-none w-[120px] focus:ring-2 focus:ring-primary-500/20 transition-all cursor-pointer">
-            {LANGUAGE_OPTIONS.map((lang) => (
-              <option key={lang}>{lang}</option>
-            ))}
-          </select>
         </div>
 
         <div className="border-t border-base-100 my-4" />
@@ -388,70 +358,6 @@ function PreferenceTab({
             </p>
           </div>
           <Toggle size="sm" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PlanTab({
-  onClose,
-  onNotify,
-}: {
-  onClose: () => void;
-  onNotify?: (message: string) => void;
-}) {
-  return (
-    <div className="flex-1 flex flex-col min-h-0 w-full">
-      <div className="py-3 border-b flex justify-between items-center border-base-100 bg-background-50 z-10">
-        <h3 className="text-xl font-medium text-title-50">Plan &amp; Billings</h3>
-        <Button
-          variant="ghost"
-          iconOnly
-          size="xs"
-          className="text-text-100 hover:text-title-50"
-          onClick={onClose}
-          aria-label="Close plan"
-        >
-          <CloseIcon className="size-6" />
-        </Button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto py-6 space-y-6 pr-1">
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between pb-5 border-b border-base-100">
-          <div>
-            <h4 className="text-base font-semibold text-title-50">Free Plan</h4>
-            <p className="text-sm text-text-100">
-              Try the core experience for free
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            className="bg-gray-900 text-sm hover:bg-gray-950 text-white h-8 px-3"
-            onClick={() => onNotify?.("Upgrade options coming soon.")}
-          >
-            Upgrade
-          </Button>
-        </div>
-
-        <div className="bg-background-soft-50 rounded-lg p-5 border border-base-50">
-          <h4 className="text-base font-medium text-title-50 mb-1">
-            Free Plan
-          </h4>
-          <p className="text-sm text-text-100 mb-4 font-medium">
-            Included features:
-          </p>
-          <ul className="space-y-2">
-            {FREE_PLAN_FEATURES.map((feature, index) => (
-              <li
-                key={index}
-                className="flex items-start gap-3 text-sm text-text-50"
-              >
-                <span className="mt-1.5 size-1.5 rounded-full bg-text-50 shrink-0" />
-                {feature}
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </div>
@@ -512,6 +418,113 @@ function ResourcesTab({
   );
 }
 
+/** Change your password (signs you out on your other devices). */
+function PasswordSection({
+  onNotify,
+}: {
+  onNotify?: (message: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reset = () => {
+    setOpen(false);
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setError("");
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (next !== confirm) return setError("The new passwords don't match");
+    setBusy(true);
+    setError("");
+    try {
+      await api.changePassword(current, next);
+      reset();
+      onNotify?.("Password changed. Your other devices were signed out.");
+    } catch (err) {
+      setError(errorMessage(err).replace(/^API error \d+: /, ""));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <div className="flex flex-col sm:flex-row gap-4 sm:items-center justify-between py-2">
+        <div>
+          <p className="text-xs text-text-100 mb-1">Password</p>
+          <p className="text-sm font-medium text-title-50 tracking-tighter">
+            ••••••••••
+          </p>
+        </div>
+        <Button
+          appearance="outline"
+          className="text-sm h-8 px-3"
+          onClick={() => setOpen(true)}
+        >
+          Change
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form className="space-y-3 pt-2" onSubmit={submit}>
+      <Input
+        label="Current password"
+        type="password"
+        autoComplete="current-password"
+        className="h-11"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        autoFocus
+      />
+      <Input
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        className="h-11"
+        value={next}
+        onChange={(e) => setNext(e.target.value)}
+      />
+      <Input
+        label="Confirm new password"
+        type="password"
+        autoComplete="new-password"
+        className="h-11"
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+        state={error ? "error" : "default"}
+        hint={error || "At least 8 characters."}
+      />
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          appearance="outline"
+          className="text-sm h-8 px-3"
+          onClick={reset}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          className="text-sm h-8 px-3 bg-gray-800 hover:bg-gray-900"
+          disabled={busy || !current || next.length < 8 || !confirm}
+        >
+          Change password
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function SettingsModalBody({
   onClose,
   initialTab = "account",
@@ -520,6 +533,7 @@ function SettingsModalBody({
 }: Omit<SettingsModalProps, "isOpen">) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const { theme, setTheme } = useTheme();
+  const { profile } = useProfile();
 
   const tabs: { id: SettingsTabId; label: string; icon: React.ReactNode }[] = [
     {
@@ -537,11 +551,15 @@ function SettingsModalBody({
       label: "Memory",
       icon: <FallenMark size={18} />,
     },
-    {
-      id: "plan",
-      label: "Plan & Billing",
-      icon: <WalletIcon className="size-5" />,
-    },
+    ...(profile?.is_admin
+      ? [
+          {
+            id: "users" as const,
+            label: "Users",
+            icon: <UsersIcon className="size-5" />,
+          },
+        ]
+      : []),
     {
       id: "resources",
       label: "Resources",
@@ -565,8 +583,8 @@ function SettingsModalBody({
         );
       case "memory":
         return <MemoryTab onClose={onClose} onNotify={onNotify} />;
-      case "plan":
-        return <PlanTab onClose={onClose} onNotify={onNotify} />;
+      case "users":
+        return <UsersTab onClose={onClose} onNotify={onNotify} />;
       case "resources":
         return <ResourcesTab onClose={onClose} onNotify={onNotify} />;
     }
@@ -585,13 +603,13 @@ function SettingsModalBody({
                 "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer",
                 activeTab === tab.id
                   ? "bg-background-soft-100 text-title-50 shadow-sm"
-                  : "text-text-100 hover:bg-background-soft-100 hover:text-text-50"
+                  : "text-text-100 hover:bg-background-soft-100 hover:text-text-50",
               )}
             >
               <span
                 className={cn(
                   "size-5",
-                  activeTab === tab.id ? "text-text-50" : "text-text-100"
+                  activeTab === tab.id ? "text-text-50" : "text-text-100",
                 )}
               >
                 {tab.icon}
@@ -604,9 +622,7 @@ function SettingsModalBody({
 
       <div className="min-w-0 flex flex-col bg-background-soft-100 p-2 rounded-r-2xl overflow-y-auto max-h-[80vh] sm:max-h-none">
         <ModalBody className="flex-1 flex flex-col px-5 lg:px-8 bg-background-50 rounded-xl pt-0">
-          <div className="mx-2 flex-1 flex flex-col">
-            {renderTabContent()}
-          </div>
+          <div className="mx-2 flex-1 flex flex-col">{renderTabContent()}</div>
         </ModalBody>
       </div>
     </div>

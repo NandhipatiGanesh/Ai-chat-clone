@@ -4,8 +4,8 @@ import { deleteMemory } from "@/lib/server/store";
 import { uuidParam } from "@/lib/server/validate";
 
 export function DELETE(_req: Request, ctx: RouteContext<"/api/memories/[id]">) {
-  return handle(async () => {
-    await deleteMemory(uuidParam((await ctx.params).id, "memory"));
+  return handle(async (me) => {
+    await deleteMemory(me.id, uuidParam((await ctx.params).id, "memory"));
     return noContent();
   });
 }

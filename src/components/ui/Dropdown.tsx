@@ -18,9 +18,9 @@ import { cn } from "@/lib/utils";
 import { CheckIcon } from "@/components/icons/Icons";
 
 export const dropdownStyles = {
-  dropdown: "bg-background-50 border-base-50 rounded-xl border p-1",
+  dropdown: "bg-background-50 border-base-50 rounded-2xl border p-1",
   dropdownItem:
-    "hover:bg-background-soft-100 text-title-50 text-sm font-medium cursor-pointer rounded-lg flex items-center transition-colors px-2 py-1.5",
+    "hover:bg-background-soft-100 text-title-50 text-sm font-medium cursor-pointer rounded-xl flex items-center transition-colors px-2 py-1.5",
   buttonIcon:
     "text-title-50 size-9 hover:bg-background-soft-100 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer",
 };
@@ -59,7 +59,7 @@ export function DropdownContent<T extends object>({
       <Menu
         {...menuProps}
         className={cn(
-          "outline-hidden rounded-xl overflow-clip min-w-40 bg-dropdown-background",
+          "outline-hidden rounded-2xl overflow-clip min-w-40 bg-dropdown-background",
           className
         )}
       >
@@ -81,7 +81,7 @@ export function DropdownItem({ className, ...props }: MenuItemProps) {
     <MenuItem
       {...props}
       className={cn(
-        "group text-text-50 focus:text-title-50 focus:bg-dropdown-hover-background flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 outline-hidden",
+        "group text-text-50 focus:text-title-50 focus:bg-dropdown-hover-background flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 outline-hidden",
         className as string
       )}
     />

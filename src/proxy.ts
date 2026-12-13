@@ -5,10 +5,16 @@
 //
 // API routes check the session again themselves (see handle() in http.ts).
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, authMode, verifySessionToken } from "@/lib/server/auth";
+import { SESSION_COOKIE, authMode, readSessionToken } from "@/lib/server/auth";
 
 /** Reachable without signing in. */
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout", "/api/auth/status"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/auth/logout",
+  "/api/auth/status",
+]);
 
 function sameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");
@@ -32,13 +38,13 @@ export async function proxy(req: NextRequest) {
     return deny(403, "Cross-site request blocked");
   }
 
-  const mode = authMode();
-  if (mode === "off") return NextResponse.next();
-  if (mode === "misconfigured") {
-    return deny(503, "Login is not set up. Set APP_PASSWORD on the server.");
+  if (authMode() === "misconfigured") {
+    return deny(503, "Login is not set up. Set AUTH_SECRET on the server.");
   }
 
-  const signedIn = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+  // Checks the cookie's signature only; route handlers also check the person
+  // still exists in the database.
+  const signedIn = !!(await readSessionToken(req.cookies.get(SESSION_COOKIE)?.value));
 
   if (pathname === "/login" && signedIn) {
     return NextResponse.redirect(new URL("/", req.url));

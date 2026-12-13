@@ -68,7 +68,7 @@ export function SidebarProjects({
                         onToggleWorkspace(workspace.id);
                       }
                     }}
-                    className="hover:bg-background-soft-200 text-text-100 group/item relative flex h-9 w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg p-3 pr-2 text-left text-sm"
+                    className="hover:bg-background-soft-200 text-text-100 group/item relative flex h-9 w-full cursor-pointer items-center gap-2 overflow-hidden rounded-2xl p-3 pr-2 text-left text-sm"
                   >
                     <FolderIcon className="size-5 shrink-0" />
                     <span className="line-clamp-1">{workspace.name}</span>
@@ -153,7 +153,7 @@ export function SidebarProjects({
                             type="button"
                             onClick={() => onSelectChat(item.id)}
                             className={cn(
-                              "hover:bg-background-soft-100 text-text-100 relative flex h-9 w-full items-center rounded-lg p-3 pr-10 text-sm transition-colors text-left cursor-pointer",
+                              "hover:bg-background-soft-100 text-text-100 relative flex h-9 w-full items-center rounded-2xl p-3 pr-10 text-sm transition-colors text-left cursor-pointer",
                               activeChatId === item.id && "bg-background-soft-100"
                             )}
                           >
@@ -265,7 +265,7 @@ export function SidebarProjects({
                 <button
                   type="button"
                   onClick={() => onToggleWorkspace(workspace.id)}
-                  className="hover:bg-background-soft-200 text-text-100 relative flex h-9 w-full items-center gap-2 overflow-hidden rounded-lg p-3 pr-3 text-sm cursor-pointer text-left"
+                  className="hover:bg-background-soft-200 text-text-100 relative flex h-9 w-full items-center gap-2 overflow-hidden rounded-2xl p-3 pr-3 text-sm cursor-pointer text-left"
                 >
                   <FolderIcon className="size-5 shrink-0" />
                   <span className="line-clamp-1">{workspace.name}</span>

@@ -39,8 +39,11 @@ import {
 // Long replies (and web search first) can take a while; allow up to 5 minutes.
 export const maxDuration = 300;
 
-export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/messages">) {
-  return handle(async () => {
+export function POST(
+  req: Request,
+  ctx: RouteContext<"/api/chats/[id]/messages">,
+) {
+  return handle(async (me) => {
     const chatId = uuidParam((await ctx.params).id, "chat");
     const body = await readJson(req, MESSAGE_BODY_BYTES);
     const images = planAttachments(optionalImages(body.images));
@@ -49,34 +52,47 @@ export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/messages">
     const requested = optionalModel(body.model);
 
     const [chat, memories, chatSummary] = await Promise.all([
-      getChat(chatId),
-      listMemories(),
-      getChatSummary(chatId),
+      getChat(me.id, chatId),
+      listMemories(me.id),
+      getChatSummary(me.id, chatId),
     ]);
     if (!chat) throw notFound("chat");
 
-    const { model, canSee, notice } = await chooseModel(requested, images.length > 0);
+    const { model, canSee, notice } = await chooseModel(
+      requested,
+      images.length > 0,
+    );
     const [userId, replyId] = await reserveMessageIds(2);
     const user_message: ApiMessage = {
       id: userId,
       role: "user",
       content,
       ...(mode !== "chat" ? { mode } : {}),
-      ...(images.length ? { images: images.map(({ id, url }) => ({ id, url })) } : {}),
+      ...(images.length
+        ? { images: images.map(({ id, url }) => ({ id, url })) }
+        : {}),
     };
 
     const { recent } = splitHistory([...chat.messages, user_message]);
-    const fresh = new Map([[userId, images.map((img) => img.data.toString("base64"))]]);
-    const history = await historyFor(recent, canSee, fresh);
+    const fresh = new Map([
+      [userId, images.map((img) => img.data.toString("base64"))],
+    ]);
+    const history = await historyFor(me.id, recent, canSee, fresh);
 
     // Runs once the response has finished; only if the reply was saved.
     let saved = false;
     after(async () => {
-      if (saved && content) await afterReply(chatId, model, content);
+      if (saved && content) await afterReply(me.id, chatId, model, content);
     });
 
     return ndjsonStream(async (send) => {
-      send({ type: "start", user_message, reply_id: replyId, model, ...(notice ? { notice } : {}) });
+      send({
+        type: "start",
+        user_message,
+        reply_id: replyId,
+        model,
+        ...(notice ? { notice } : {}),
+      });
       const answer = await streamAnswer({
         send,
         model,

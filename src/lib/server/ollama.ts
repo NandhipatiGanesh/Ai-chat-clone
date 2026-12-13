@@ -10,9 +10,12 @@
 import "server-only";
 import type { ApiMessage, ApiModel } from "@/lib/api";
 import { describeModel } from "@/data/modelInfo";
-import { HttpError } from "./http";
+import { HttpError } from "./errors";
 
-const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(/\/+$/, "");
+const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(
+  /\/+$/,
+  "",
+);
 const IS_CLOUD = new URL(OLLAMA_URL).hostname.endsWith("ollama.com");
 const ALLOWED_MODELS = (process.env.OLLAMA_MODELS ?? "")
   .split(",")
@@ -24,13 +27,17 @@ async function ollamaFetch(pathname: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   if (IS_CLOUD && key) headers.set("Authorization", `Bearer ${key}`);
   try {
-    return await fetch(`${OLLAMA_URL}${pathname}`, { ...init, headers, cache: "no-store" });
+    return await fetch(`${OLLAMA_URL}${pathname}`, {
+      ...init,
+      headers,
+      cache: "no-store",
+    });
   } catch {
     throw new HttpError(
       502,
       IS_CLOUD
         ? "Can't reach Ollama Cloud right now."
-        : `Can't reach Ollama at ${OLLAMA_URL}. Is it running?`
+        : `Can't reach Ollama at ${OLLAMA_URL}. Is it running?`,
     );
   }
 }
@@ -39,7 +46,10 @@ async function ollamaFetch(pathname: string, init?: RequestInit) {
 // Keyed by name + digest so a re-pulled model is looked up again.
 const capabilityCache = new Map<string, string[]>();
 
-async function modelCapabilities(name: string, digest: string): Promise<string[]> {
+async function modelCapabilities(
+  name: string,
+  digest: string,
+): Promise<string[]> {
   const key = `${name}@${digest}`;
   const cached = capabilityCache.get(key);
   if (cached) return cached;
@@ -50,7 +60,9 @@ async function modelCapabilities(name: string, digest: string): Promise<string[]
       body: JSON.stringify({ model: name }),
     });
     if (!res.ok) return [];
-    const { capabilities = [] } = (await res.json()) as { capabilities?: string[] };
+    const { capabilities = [] } = (await res.json()) as {
+      capabilities?: string[];
+    };
     capabilityCache.set(key, capabilities);
     return capabilities;
   } catch {
@@ -69,7 +81,11 @@ function knownCapabilities(id: string): string[] {
   ];
 }
 
-type TagModel = { name: string; digest?: string; details?: { parameter_size?: string } };
+type TagModel = {
+  name: string;
+  digest?: string;
+  details?: { parameter_size?: string };
+};
 
 /** Models to offer (same list as `ollama list`, or OLLAMA_MODELS), with what each can do. */
 export async function listModels(): Promise<ApiModel[]> {
@@ -84,7 +100,7 @@ export async function listModels(): Promise<ApiModel[]> {
   }
   if (ALLOWED_MODELS.length) {
     models = ALLOWED_MODELS.map(
-      (id) => models.find((m) => m.name === id) ?? { name: id }
+      (id) => models.find((m) => m.name === id) ?? { name: id },
     );
   }
   return Promise.all(
@@ -96,7 +112,7 @@ export async function listModels(): Promise<ApiModel[]> {
         parameter_size: m.details?.parameter_size,
         capabilities: reported.length ? reported : knownCapabilities(m.name),
       };
-    })
+    }),
   );
 }
 
@@ -121,7 +137,9 @@ export const SYSTEM_PROMPT = [
 ].join("\n");
 
 /** Messages sent to the model; `images` are base64 (vision models only). */
-export type History = (Pick<ApiMessage, "role" | "content"> & { images?: string[] })[];
+export type History = (Pick<ApiMessage, "role" | "content"> & {
+  images?: string[];
+})[];
 type OllamaMessage = {
   role: "system" | "user" | "assistant";
   content: string;
@@ -141,7 +159,7 @@ function chatBody(
   model: string,
   messages: OllamaMessage[],
   stream: boolean,
-  format?: object
+  format?: object,
 ) {
   return JSON.stringify({
     model,
@@ -168,7 +186,7 @@ async function checkOk(res: Response) {
 export async function ollamaComplete(
   model: string,
   messages: OllamaMessage[],
-  format?: object
+  format?: object,
 ): Promise<string> {
   const res = await ollamaFetch("/api/chat", {
     method: "POST",
@@ -187,7 +205,7 @@ export async function ollamaComplete(
 export async function ollamaJson(
   model: string,
   messages: OllamaMessage[],
-  schema: object
+  schema: object,
 ): Promise<Record<string, unknown> | null> {
   const answer = await ollamaComplete(model, messages, schema);
   const start = answer.indexOf("{");
@@ -212,7 +230,7 @@ export async function ollamaReplyStream(
   model: string,
   systemPrompt: string,
   history: History,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<AsyncGenerator<string>> {
   const messages: OllamaMessage[] = [
     { role: "system", content: systemPrompt },

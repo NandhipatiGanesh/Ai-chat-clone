@@ -6,7 +6,13 @@
 import { after } from "next/server";
 import type { ApiMessage } from "@/lib/api";
 import { splitHistory } from "@/lib/server/context";
-import { HttpError, handle, ndjsonStream, notFound, readJson } from "@/lib/server/http";
+import {
+  HttpError,
+  handle,
+  ndjsonStream,
+  notFound,
+  readJson,
+} from "@/lib/server/http";
 import { afterReply } from "@/lib/server/memory";
 import { chooseModel, historyFor, streamAnswer } from "@/lib/server/reply";
 import {
@@ -21,36 +27,51 @@ import { optionalMode, optionalModel, uuidParam } from "@/lib/server/validate";
 // Long replies (and web search first) can take a while; allow up to 5 minutes.
 export const maxDuration = 300;
 
-export function POST(req: Request, ctx: RouteContext<"/api/chats/[id]/regenerate">) {
-  return handle(async () => {
+export function POST(
+  req: Request,
+  ctx: RouteContext<"/api/chats/[id]/regenerate">,
+) {
+  return handle(async (me) => {
     const chatId = uuidParam((await ctx.params).id, "chat");
     const body = await readJson(req);
     const requested = optionalModel(body.model);
 
     const [chat, memories, chatSummary] = await Promise.all([
-      getChat(chatId),
-      listMemories(),
-      getChatSummary(chatId),
+      getChat(me.id, chatId),
+      listMemories(me.id),
+      getChatSummary(me.id, chatId),
     ]);
     if (!chat) throw notFound("chat");
-    const lastReply = chat.messages.findLastIndex((m) => m.role === "assistant");
-    const messages = lastReply === -1 ? chat.messages : chat.messages.slice(0, lastReply);
+    const lastReply = chat.messages.findLastIndex(
+      (m) => m.role === "assistant",
+    );
+    const messages =
+      lastReply === -1 ? chat.messages : chat.messages.slice(0, lastReply);
     const question = messages[messages.length - 1];
-    if (!question || question.role !== "user") throw new HttpError(400, "nothing to regenerate");
+    if (!question || question.role !== "user")
+      throw new HttpError(400, "nothing to regenerate");
 
     const mode = optionalMode(question.mode);
-    const { model, canSee, notice } = await chooseModel(requested, !!question.images?.length);
+    const { model, canSee, notice } = await chooseModel(
+      requested,
+      !!question.images?.length,
+    );
     const [replyId] = await reserveMessageIds(1);
     const { recent } = splitHistory(messages);
-    const history = await historyFor(recent, canSee);
+    const history = await historyFor(me.id, recent, canSee);
 
     let saved = false;
     after(async () => {
-      if (saved) await afterReply(chatId, model);
+      if (saved) await afterReply(me.id, chatId, model);
     });
 
     return ndjsonStream(async (send) => {
-      send({ type: "start", reply_id: replyId, model, ...(notice ? { notice } : {}) });
+      send({
+        type: "start",
+        reply_id: replyId,
+        model,
+        ...(notice ? { notice } : {}),
+      });
       const answer = await streamAnswer({
         send,
         model,

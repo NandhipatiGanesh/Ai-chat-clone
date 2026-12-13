@@ -6,8 +6,11 @@ import { getAttachment } from "@/lib/server/store";
 import { uuidParam } from "@/lib/server/validate";
 
 export function GET(_req: Request, ctx: RouteContext<"/api/attachments/[id]">) {
-  return handle(async () => {
-    const file = await getAttachment(uuidParam((await ctx.params).id, "image"));
+  return handle(async (me) => {
+    const file = await getAttachment(
+      me.id,
+      uuidParam((await ctx.params).id, "image"),
+    );
     if (!file) throw notFound("image");
     return new Response(new Uint8Array(file.data), {
       headers: {

@@ -7,13 +7,13 @@ import { LIMITS, requiredText } from "@/lib/server/validate";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  return handle(async () => Response.json(await listProjects()));
+  return handle(async (me) => Response.json(await listProjects(me.id)));
 }
 
 export function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (me) => {
     const body = await readJson(req);
     const name = requiredText(body.name, "name", LIMITS.projectName);
-    return Response.json(await createProject(name), { status: 201 });
+    return Response.json(await createProject(me.id, name), { status: 201 });
   });
 }

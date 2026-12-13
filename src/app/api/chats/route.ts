@@ -7,15 +7,19 @@ import { LIMITS, optionalProjectId, requiredText } from "@/lib/server/validate";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  return handle(async () => Response.json(await listChats()));
+  return handle(async (me) => Response.json(await listChats(me.id)));
 }
 
 export function POST(req: Request) {
-  return handle(async () => {
+  return handle(async (me) => {
     const body = await readJson(req);
     const title =
-      body.title === undefined ? "New chat" : requiredText(body.title, "title", LIMITS.chatTitle);
+      body.title === undefined
+        ? "New chat"
+        : requiredText(body.title, "title", LIMITS.chatTitle);
     const projectId = optionalProjectId(body.project_id) ?? null;
-    return Response.json(await createChat(title, projectId), { status: 201 });
+    return Response.json(await createChat(me.id, title, projectId), {
+      status: 201,
+    });
   });
 }

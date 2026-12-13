@@ -564,3 +564,25 @@ export function MoonIcon(props: React.SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function UsersIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="9" cy="8" r="3.25" />
+      <path d="M3 19c.6-3.1 3-5 6-5s5.4 1.9 6 5" />
+      <path d="M15.5 4.9a3.25 3.25 0 0 1 0 6.2" />
+      <path d="M17.5 14.3c1.9.6 3.2 2.3 3.5 4.7" />
+    </svg>
+  );
+}

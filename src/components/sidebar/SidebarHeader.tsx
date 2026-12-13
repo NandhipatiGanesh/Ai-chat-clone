@@ -92,7 +92,7 @@ export function SidebarHeader({
                 onNewChat();
                 onCloseMobile?.();
               }}
-              className="hover:bg-background-soft-100 font-medium hover:text-title-50 text-text-100 flex w-full cursor-pointer items-center gap-2 rounded-lg bg-transparent px-3 py-2 text-sm"
+              className="hover:bg-background-soft-100 font-medium hover:text-title-50 text-text-100 flex w-full cursor-pointer items-center gap-2 rounded-2xl bg-transparent px-3 py-2 text-sm"
             >
               <NewChatIcon className="size-5" />
               New Chat
@@ -100,7 +100,7 @@ export function SidebarHeader({
             <button
               type="button"
               onClick={onOpenSearch}
-              className="hover:bg-background-soft-100 font-medium hover:text-title-50 text-text-100 flex w-full cursor-pointer items-center gap-2 rounded-lg bg-transparent px-3 py-2 text-sm"
+              className="hover:bg-background-soft-100 font-medium hover:text-title-50 text-text-100 flex w-full cursor-pointer items-center gap-2 rounded-2xl bg-transparent px-3 py-2 text-sm"
             >
               <SearchIcon className="size-5" />
               Search

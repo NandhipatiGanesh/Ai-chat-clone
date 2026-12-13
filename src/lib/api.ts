@@ -54,6 +54,24 @@ export interface ApiMessage {
   mode?: ChatMode;
 }
 
+export interface ApiUserSummary {
+  id: string;
+  name: string;
+  email: string;
+  is_admin: boolean;
+  created_at: string;
+  chats: number;
+  last_active: string | null;
+}
+
+export interface ApiProfile {
+  name: string;
+  email: string;
+  is_admin: boolean;
+  /** Where to load the profile photo from, or null for initials. */
+  avatar_url: string | null;
+}
+
 export interface ApiImage {
   id: string;
   /** Address to load the image from (or a data: URL while it's uploading). */
@@ -111,6 +129,9 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
     // Session ended (or never started): go to the login page, then come back.
     // A full page load (not client navigation) so no chat data stays in memory.
+    // The cookie is cleared first: it may be signed but no longer valid (account
+    // deleted, password changed), and /login would send it straight back here.
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/login");
     throw new ApiError("Please sign in", 401);
@@ -238,13 +259,30 @@ export function toChat(c: ApiChat): ChatConversation {
 
 export const api = {
   /** Sign in with the app password (sets a session cookie). */
-  login: (password: string) =>
-    request<void>("/auth/login", { method: "POST", body: json({ password }) }),
+  login: (email: string, password: string) =>
+    request<void>("/auth/login", { method: "POST", body: json({ email, password }) }),
+  signup: (name: string, email: string, password: string) =>
+    request<void>("/auth/signup", { method: "POST", body: json({ name, email, password }) }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
-  /** Whether this app has a login at all. */
-  authStatus: () => request<{ login: boolean }>("/auth/status"),
+  /** Whether new people may create accounts. */
+  authStatus: () => request<{ signup: boolean }>("/auth/status"),
+  changePassword: (current: string, next: string) =>
+    request<void>("/auth/password", { method: "POST", body: json({ current, next }) }),
+
+  listUsers: () => request<ApiUserSummary[]>("/admin/users"),
+  deleteUser: (id: string) => request<void>(`/admin/users/${id}`, { method: "DELETE" }),
 
   listModels: () => request<ApiModel[]>("/models"),
+
+  getProfile: () => request<ApiProfile>("/profile"),
+  updateProfile: (patch: { name?: string; email?: string }) =>
+    request<ApiProfile>("/profile", { method: "PATCH", body: json(patch) }),
+  /** `image` is a data: URL (resized in the browser), or null to remove the photo. */
+  setAvatar: (image: string | null) =>
+    request<ApiProfile>("/profile/avatar", {
+      method: image ? "PUT" : "DELETE",
+      ...(image ? { body: json({ image }) } : {}),
+    }),
 
   listMemories: () => request<ApiMemory[]>("/memories"),
   addMemory: (content: string) =>

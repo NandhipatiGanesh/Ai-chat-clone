@@ -7,7 +7,11 @@ import {
   DialogTrigger,
   Popover,
 } from "react-aria-components";
-import { DEFAULT_USER_PROFILE, type SettingsTabId } from "@/data/settings";
+import type { SettingsTabId } from "@/data/settings";
+import {
+  ProfileAvatar,
+  useProfile,
+} from "@/components/providers/ProfileProvider";
 import {
   HeadsetIcon,
   LogoutIcon,
@@ -36,44 +40,41 @@ export function SidebarUserMenu({
   onLogout,
   onOpenSettings,
 }: SidebarUserMenuProps) {
+  const { profile } = useProfile();
   return (
     <div className="relative mt-4">
       <DialogTrigger>
         <AriaButton
           className={cn(
-            "relative z-20 overflow-hidden rounded-xl transition-colors w-full focus:outline-none cursor-pointer py-3",
+            "relative z-20 overflow-hidden rounded-2xl transition-colors w-full focus:outline-none cursor-pointer py-3",
             isExpanded
               ? "px-4 bg-background-soft-100 hover:bg-background-soft-100"
-              : "px-0 flex justify-center"
+              : "px-0 flex justify-center",
           )}
         >
           <div
             className={cn(
               "relative z-20 flex items-center",
-              isExpanded ? "justify-between w-full pr-16" : "justify-center"
+              isExpanded ? "justify-between w-full" : "justify-center",
             )}
           >
             <div
               className={cn(
                 "flex items-center",
-                isExpanded ? "gap-3" : "justify-center"
+                isExpanded ? "gap-3" : "justify-center",
               )}
             >
-              <div className="shrink-0">
-                <img
-                  src={DEFAULT_USER_PROFILE.avatarUrl}
-                  className="size-10 rounded-full object-cover"
-                  alt="Avatar"
-                />
-              </div>
+              <ProfileAvatar />
               {isExpanded && (
-                <div className="text-left">
+                <div className="min-w-0 text-left">
                   <h3 className="text-text-50 font-medium line-clamp-1 text-sm">
-                    {DEFAULT_USER_PROFILE.sidebarDisplayName}
+                    {profile?.name ?? ""}
                   </h3>
-                  <p className="text-text-100 text-xs text-left">
-                    {DEFAULT_USER_PROFILE.plan}
-                  </p>
+                  {profile?.email && (
+                    <p className="text-text-100 text-xs text-left line-clamp-1">
+                      {profile.email}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -92,25 +93,23 @@ export function SidebarUserMenu({
           placement="top"
           className={cn(
             dropdownStyles.dropdown,
-            "z-80 w-64 mb-2 shadow-sm bg-background-50 overflow-hidden outline-hidden p-0"
+            "z-80 w-64 mb-2 shadow-sm bg-background-50 overflow-hidden outline-hidden p-0",
           )}
         >
           <Dialog className="outline-none">
             {({ close }) => (
               <div className="outline-none">
                 <div className="flex items-center gap-3 px-3 py-3 border-b border-base-50 bg-background-50/50">
-                  <img
-                    src={DEFAULT_USER_PROFILE.avatarUrl}
-                    className="size-10 rounded-full border border-base-100 object-cover"
-                    alt="Avatar"
-                  />
+                  <ProfileAvatar />
                   <div className="overflow-hidden">
                     <p className="text-sm font-semibold text-title-50 line-clamp-1">
-                      {DEFAULT_USER_PROFILE.name}
+                      {profile?.name ?? ""}
                     </p>
-                    <p className="text-xs text-text-100 line-clamp-1">
-                      {DEFAULT_USER_PROFILE.email}
-                    </p>
+                    {profile?.email && (
+                      <p className="text-xs text-text-100 line-clamp-1">
+                        {profile.email}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -121,7 +120,7 @@ export function SidebarUserMenu({
                       close();
                       onOpenSettings("account");
                     }}
-                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-lg gap-3 text-sm cursor-pointer outline-hidden transition-colors"
+                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-2xl gap-3 text-sm cursor-pointer outline-hidden transition-colors"
                   >
                     <SettingsGearIcon />
                     <span>Settings</span>
@@ -132,12 +131,12 @@ export function SidebarUserMenu({
                       close();
                       onOpenSettings("resources");
                     }}
-                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-lg gap-3 text-sm cursor-pointer outline-hidden transition-colors"
+                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-2xl gap-3 text-sm cursor-pointer outline-hidden transition-colors"
                   >
                     <HeadsetIcon />
                     <span>Help centers</span>
                   </button>
-                  <div className="text-text-50 flex w-full items-center justify-between px-3 py-2.5 text-sm rounded-lg">
+                  <div className="text-text-50 flex w-full items-center justify-between px-3 py-2.5 text-sm rounded-2xl">
                     <span className="flex items-center gap-2">
                       <SunOutlineIcon />
                       Theme
@@ -151,7 +150,7 @@ export function SidebarUserMenu({
                           "cursor-pointer rounded-full inline-flex items-center justify-center p-1.5 h-7 w-7 transition-all",
                           theme === "system"
                             ? "bg-background-soft-100 shadow-xs text-title-50"
-                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs"
+                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs",
                         )}
                       >
                         <SystemMonitorIcon />
@@ -164,7 +163,7 @@ export function SidebarUserMenu({
                           "cursor-pointer rounded-full inline-flex items-center justify-center p-1.5 h-7 w-7 transition-all",
                           theme === "light"
                             ? "bg-background-soft-100 shadow-xs text-title-50"
-                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs"
+                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs",
                         )}
                       >
                         <SunIcon />
@@ -177,7 +176,7 @@ export function SidebarUserMenu({
                           "cursor-pointer rounded-full p-1.5 h-7 w-7 inline-flex items-center justify-center transition-all",
                           theme === "dark"
                             ? "bg-background-soft-100 shadow-xs text-title-50"
-                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs"
+                            : "text-title-50 hover:bg-background-soft-100 hover:shadow-xs",
                         )}
                       >
                         <MoonIcon />
@@ -193,7 +192,7 @@ export function SidebarUserMenu({
                       close();
                       onLogout();
                     }}
-                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-lg gap-3 cursor-pointer text-sm outline-hidden transition-colors"
+                    className="group text-text-50 hover:text-title-50 hover:bg-dropdown-hover-background flex w-full items-center py-2.5 px-3 rounded-2xl gap-3 cursor-pointer text-sm outline-hidden transition-colors"
                   >
                     <LogoutIcon className="size-4.5" />
                     <span>Sign out</span>
@@ -204,16 +203,6 @@ export function SidebarUserMenu({
           </Dialog>
         </Popover>
       </DialogTrigger>
-
-      {isExpanded && (
-        <button
-          type="button"
-          onClick={() => onOpenSettings("plan")}
-          className="bg-background-soft-100 text-text-50 h-7 flex items-center cursor-pointer rounded-full px-3 py-1 text-xs font-medium border border-base-100 transition-colors hover:bg-background-soft-200 absolute right-4 top-1/2 -translate-y-1/2 z-30"
-        >
-          Upgrade
-        </button>
-      )}
     </div>
   );
 }

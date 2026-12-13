@@ -29,11 +29,15 @@ const SUMMARY_SCHEMA = {
  * If the chat has grown past the history window, summarise the messages
  * that fell out of it (and aren't summarised yet) into chats.summary.
  */
-export async function updateChatSummary(chatId: string, model: string): Promise<void> {
-  const chat = await getChat(chatId);
+export async function updateChatSummary(
+  userId: string,
+  chatId: string,
+  model: string,
+): Promise<void> {
+  const chat = await getChat(userId, chatId);
   if (!chat) return;
   const { older } = splitHistory(chat.messages);
-  const current = await getChatSummary(chatId);
+  const current = await getChatSummary(userId, chatId);
   const pending = older.filter((m) => m.id > current.upto);
   if (!pending.length) return;
 
@@ -70,18 +74,19 @@ export async function updateChatSummary(chatId: string, model: string): Promise<
           "Write the updated summary covering the previous summary and the new part.",
       },
     ],
-    SUMMARY_SCHEMA
+    SUMMARY_SCHEMA,
   );
 
   if (!answer || typeof answer.summary !== "string") return; // try again after the next reply
   const text = answer.summary.trim().slice(0, MAX_SUMMARY_CHARS);
   // A summary this short lost the content; keep the old one and retry later.
   if (text.length < 20) return;
-  await setChatSummary(chatId, text, pending[pending.length - 1].id);
+  await setChatSummary(userId, chatId, text, pending[pending.length - 1].id);
 }
 
 // Only look for memories when the user talks about themselves.
-const ABOUT_ME = /\b(i|i'm|im|i am|i've|i'd|my|me|mine|myself|call me|we|our)\b/i;
+const ABOUT_ME =
+  /\b(i|i'm|im|i am|i've|i'd|my|me|mine|myself|call me|we|our)\b/i;
 
 const MEMORY_SCHEMA = {
   type: "object",
@@ -96,12 +101,13 @@ const MEMORY_SCHEMA = {
  * them (name, work, preferences, ongoing projects) and save new ones.
  */
 export async function rememberFacts(
+  userId: string,
   chatId: string,
   userMessage: string,
-  model: string
+  model: string,
 ): Promise<void> {
   if (!ABOUT_ME.test(userMessage)) return;
-  const existing = await listMemories();
+  const existing = await listMemories(userId);
   if (existing.length >= MAX_MEMORIES) return;
 
   const answer = await ollamaJson(
@@ -124,7 +130,7 @@ export async function rememberFacts(
           `User's message:\n"""${userMessage.slice(0, 4000)}"""`,
       },
     ],
-    MEMORY_SCHEMA
+    MEMORY_SCHEMA,
   );
 
   const facts = answer?.memories;
@@ -136,25 +142,40 @@ export async function rememberFacts(
     if (typeof fact !== "string" || room <= 0) continue;
     const text = fact.trim().replace(/\s+/g, " ").slice(0, MAX_MEMORY_CHARS);
     if (text.length < 4 || known.has(normalise(text))) continue;
-    await addMemory(text, chatId);
+    await addMemory(userId, text, chatId);
     known.add(normalise(text));
     room--;
   }
 }
 
-const normalise = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normalise = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
 /** Run both jobs; failures are logged and never reach the user. */
-export async function afterReply(chatId: string, model: string, userMessage?: string) {
+export async function afterReply(
+  userId: string,
+  chatId: string,
+  model: string,
+  userMessage?: string,
+) {
   try {
-    await updateChatSummary(chatId, model);
+    await updateChatSummary(userId, chatId, model);
   } catch (err) {
-    console.error("[memory] summary failed:", err instanceof Error ? err.message : err);
+    console.error(
+      "[memory] summary failed:",
+      err instanceof Error ? err.message : err,
+    );
   }
   if (!userMessage) return;
   try {
-    await rememberFacts(chatId, userMessage, model);
+    await rememberFacts(userId, chatId, userMessage, model);
   } catch (err) {
-    console.error("[memory] remember failed:", err instanceof Error ? err.message : err);
+    console.error(
+      "[memory] remember failed:",
+      err instanceof Error ? err.message : err,
+    );
   }
 }
